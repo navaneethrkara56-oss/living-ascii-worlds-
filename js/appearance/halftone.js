@@ -60,12 +60,18 @@
 
       const rgb = buf.rgb;
       const layer = buf.layer;
+      const mat = buf.mat;
       const maxDim = Math.min(cellW, cellH);
       const minR = Math.max(0.6, maxDim * (overrideOpts.minRadiusRatio ?? cfg.minRadiusRatio));
       const maxR = Math.max(minR + 0.5, maxDim * (overrideOpts.maxRadiusRatio ?? cfg.maxRadiusRatio));
       const halfW = cellW * 0.5;
       const halfH = cellH * 0.5;
       const TWO_PI = Math.PI * 2;
+
+      // Material-aware base contrast: keeps fine details & glowing lights crisp while
+      // preserving expressive halftone dots in skies, fabrics, and foliage.
+      // MAT: 0:SKY, 1:CLOUD, 2:BLDG, 3:WIN, 4:WOOD, 5:FABRIC, 6:FOLIAGE, 7:ROCK, 8:WATER, 9:FOAM, 10:GLOW, 11:SOLID
+      const MAT_BASE = [0.46, 0.50, 0.58, 0.74, 0.58, 0.48, 0.52, 0.52, 0.54, 0.68, 0.76, 0.84];
 
       const toneOpts = { gamma, floor, contrast, sat };
       let dirty = 0;
@@ -109,8 +115,10 @@
             b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
           }
 
+          const m = mat ? mat[idx] : 0;
+          const mBase = MAT_BASE[m] ?? baseScale;
           const dotCol = (r << 16) | (g << 8) | b;
-          const bgCol = Color.scale(dotCol, isEdge ? edgeBaseScale : baseScale);
+          const bgCol = Color.scale(dotCol, isEdge ? Math.max(mBase, edgeBaseScale) : mBase);
 
           // Quantize radius into discrete tonal steps for crisp halftone levels
           const bayerBias = useDither ? Dithering.bayer4(x, y) * 0.12 : 0;
@@ -136,10 +144,11 @@
           }
           ctx.fillRect(px, py, cellW, cellH);
 
-          // Draw circular halftone dot (edges get slightly fuller coverage to preserve crispness)
-          const radius = isEdge
-            ? maxR * (0.72 + stepNorm * 0.28)
-            : minR + (maxR - minR) * Math.pow(stepNorm, 0.72);
+          // Draw circular halftone dot (edges & glowing/solid materials get fuller coverage)
+          const isCrispMat = m === 3 || m === 10 || m === 11;
+          const radius = isEdge || isCrispMat
+            ? maxR * (0.76 + stepNorm * 0.24)
+            : minR + (maxR - minR) * Math.pow(stepNorm, 0.68);
 
           if (radius >= 0.45) {
             if (dotCol !== lastFill) {
