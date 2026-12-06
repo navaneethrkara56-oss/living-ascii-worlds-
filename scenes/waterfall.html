@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Waterfall — Living ASCII Worlds</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body class="scene-page">
+  <header class="scene-nav">
+    <a href="../index.html">&larr; GALLERY</a>
+    <span>II. THE WATERFALL</span>
+  </header>
+  <main class="scene-stage">
+    <canvas id="waterfall-canvas" aria-label="The Waterfall animated ASCII artwork"></canvas>
+  </main>
+
+  <script src="../js/renderer.js"></script>
+  <script src="../js/waterfall.js"></script>
+  <script>
+    (function () {
+      const canvas = document.getElementById('waterfall-canvas');
+      const scene = window.LivingASCII.createWaterfallScene(canvas, {
+        targetCols: 136,
+        fps: 15
+      });
+      scene.start();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The City Window — Living ASCII Worlds</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body class="scene-page">
+  <header class="scene-nav">
+    <a href="../index.html">&larr; GALLERY</a>
+    <span>I. THE CITY WINDOW</span>
+  </header>
+  <main class="scene-stage">
+    <canvas id="city-canvas" aria-label="The City Window animated ASCII artwork"></canvas>
+  </main>
+
+  <script src="../js/renderer.js"></script>
+  <script src="../js/city.js"></script>
+  <script>
+    (function () {
+      const canvas = document.getElementById('city-canvas');
+      const scene = window.LivingASCII.createCityScene(canvas, {
+        targetCols: 136,
+        fps: 15
+      });
+      scene.start();
+    })();
+  </script>
+</body>
+</html>
