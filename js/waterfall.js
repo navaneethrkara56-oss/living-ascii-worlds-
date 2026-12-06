@@ -237,11 +237,12 @@
           const mtnH = 0.19 - 0.055 * Math.sin(u * 4.5 + 0.3) - 0.03 * Noise.fbm(u * 9, 1, 17);
           const cliffH = 0.24 + 0.04 * Math.sin(u * 6.2 + 0.8) + (Noise.fbm(u * 8, 2, 44) - 0.5) * 0.06;
 
-          // Multi-stream waterfall geometry (split by rock outcrop)
+          // Multi-stream waterfall geometry (split by rock outcrop, uneven crest)
+          const crestY = wfTopY + Math.round((Noise.value2(u * 14, 1, 5) - 0.5) * 2.4);
           const wobble = (Noise.fbm(u * 8, v * 10, 77) - 0.5) * 0.03;
           const wfHalf = 0.115 + (v > 0.42 ? 0.025 : 0) + wobble;
           const distWf = Math.abs(u - wfCenterU);
-          const inWfBounds = distWf <= wfHalf && y >= wfTopY;
+          const inWfBounds = distWf <= wfHalf && y >= crestY;
           // Central rock pillar dividing left & right streams down to the lake
           const islandW = 0.024 * Math.sin(Math.min(1, (v - 0.27) / 0.42) * Math.PI * 0.85) + (Noise.fbm(u * 14, v * 12, 99) - 0.5) * 0.014;
           const rockIsland =
@@ -254,23 +255,28 @@
             buf.put(x, y, pal.waterMid, L_WATER, MAT.WATER);
           } else if (v >= cliffH) {
             const rockN = Noise.fbm(x * 0.12, y * 0.20, 51);
-            const strata = 0.5 + 0.5 * Math.sin(y * 0.5 + rockN * 4.2);
+            const crack = Noise.fbm(x * 0.28, y * 0.08, 61);
+            const strata = 0.5 + 0.5 * Math.sin(y * 0.45 + rockN * 4.2);
             const isRim = Math.abs(v - cliffH) < 0.035;
-            const isMoss = isRim || rockN > 0.65;
+            const isMoss = isRim || rockN > 0.66;
             const nearWater = distWf < wfHalf + 0.028 || rockIsland;
             if (isMoss) {
               let mc = Color.lerp(pal.mossDark, pal.mossLit, rockN);
-              if (nearWater) mc = Color.scale(mc, 0.84);
+              if (nearWater) mc = Color.scale(mc, 0.82);
               buf.put(x, y, mc, L_CLIFF, MAT.FOLIAGE);
             } else {
-              const t = Math.max(0, Math.min(1, strata * 0.5 + rockN * 0.5));
+              const t = Math.max(0, Math.min(1, strata * 0.4 + rockN * 0.35 + crack * 0.25));
               let rc = Color.mix3(pal.cliffDark, pal.cliffMid, pal.cliffLit, t);
-              if (nearWater) rc = Color.scale(rc, 0.80);
+              if (crack < 0.32) rc = Color.scale(rc, 0.72); // vertical rock crevices
+              if (nearWater) rc = Color.scale(rc, 0.78);
               buf.put(x, y, rc, L_CLIFF, MAT.ROCK);
             }
           } else if (v >= mtnH) {
             const mN = Noise.fbm(x * 0.07, y * 0.18, 17);
-            buf.put(x, y, Color.lerp(pal.mtnDark, pal.mtnLit, mN), L_MTN, MAT.ROCK);
+            const haze = Math.max(0, Math.min(0.65, (v - mtnH) * 5.5));
+            let mc = Color.lerp(pal.mtnDark, pal.mtnLit, mN);
+            mc = Color.lerp(mc, pal.skyBot, haze * 0.45);
+            buf.put(x, y, mc, L_MTN, MAT.ROCK);
           } else {
             buf.put(x, y, skyCol, L_SKY, MAT.SKY);
           }
@@ -363,6 +369,16 @@
           }
         }
       }
+      // Canopy cast shadows on cliff faces underneath trees
+      for (let y = Math.round(rows * 0.28); y < Math.round(rows * 0.44); y++) {
+        for (let x = 0; x < cols; x++) {
+          if (buf.staticLayer[y * cols + x] === L_CLIFF && (x < cols * 0.36 || x > cols * 0.72)) {
+            const fade = 1 - (y - rows * 0.28) / (rows * 0.16);
+            buf.blendStatic(x, y, Color.hex('#0c1014'), fade * 0.42, L_CLIFF, MAT.ROCK);
+          }
+        }
+      }
+
       // Hero tree broad organic canopy clusters
       canopy(cols * 0.08, rows * 0.18, cols * 0.12, rows * 0.12, 401, L_FORE, true);
       canopy(cols * 0.22, rows * 0.20, cols * 0.13, rows * 0.13, 402, L_FORE, true);
@@ -413,45 +429,65 @@
           }
         }
 
-        // 2. Animated multi-stream waterfall + winter ice edges
-        for (let y = wfTopY; y < wl; y++) {
+        // 2. Animated vertical multi-stream waterfall + winter ice edges
+        for (let y = wfTopY - 2; y < wl; y++) {
+          if (y < 0) continue;
+          const v = y / rows;
           for (let x = 0; x < cols; x++) {
             const m = wfMask[y * cols + x];
             if (!m) continue;
             if (m === 2 && pal.iceAmt > 0.25) {
               buf.add(x, y, Color.lerp(pal.foam, pal.ice, pal.iceAmt), 0.95, L_WATER, MAT.ROCK);
             } else {
-              const stream = 0.5 + 0.5 * Math.sin(y * 0.7 - elapsed * 8.0 + x * 1.3);
-              const foam = Noise.fbm(x * 0.35, y * 0.22 - elapsed * 4.5, 88);
-              const isLip = y <= wfTopY + 2;
-              const t = isLip ? 0.95 : Math.max(0.1, Math.min(1, stream * 0.42 + foam * 0.68));
-              buf.add(x, y, Color.lerp(pal.waterMid, pal.foam, t), 1, L_WATER, t > 0.65 ? MAT.FOAM : MAT.WATER);
+              // Vertical streamlets (column-coherent phase, no diagonal barber-pole stripes)
+              const colPhase = Noise.hash2(x, 1, 77) * 6.28;
+              const stream = 0.5 + 0.5 * Math.sin(y * 0.42 - elapsed * 8.2 + colPhase);
+              const foam = Noise.fbm(x * 0.52, y * 0.24 - elapsed * 5.6, 88);
+              const isCrest = y <= wfTopY + 1;
+              const isSplashZone = y >= wl - 3;
+              let t = isCrest
+                ? 0.88 + stream * 0.12
+                : Math.max(0.12, Math.min(1, stream * 0.40 + foam * 0.68));
+              if (isSplashZone) t = Math.min(1, t + 0.35);
+              buf.add(x, y, Color.lerp(pal.waterMid, pal.foam, t), 1, L_WATER, t > 0.62 ? MAT.FOAM : MAT.WATER);
             }
           }
         }
 
-        // 3. Plunge pool billowing mist + shimmering lake ripples
+        // 3. Concentrated plunge-pool spray, rising mist & broken lake ripples
         const wfMidX = cols * wfCenterU;
-        const wfHalfX = cols * 0.13;
-        for (let y = wl - 2; y < rows; y++) {
+        const wfHalfX = cols * 0.14;
+        for (let y = wl - 5; y < rows; y++) {
+          if (y < 0) continue;
           const dy = y - wl;
           for (let x = 0; x < cols; x++) {
-            if (buf.layer[y * cols + x] > L_LAKE) continue;
+            const curLayer = buf.layer[y * cols + x];
+            if (curLayer > L_LAKE) continue;
             const distWf = Math.abs(x - wfMidX);
-            if (dy >= -2 && dy < 5 && distWf < wfHalfX * 1.45) {
-              const mistN = Noise.fbm(x * 0.20 + elapsed * 0.55, y * 0.36 - elapsed * 0.75, 202);
-              if (mistN > 0.48 + Math.max(0, dy) * 0.08) {
-                buf.add(x, y, pal.mist, Math.min(0.9, (mistN - 0.48) * 2.1), L_LAKE, MAT.FOAM);
+
+            // Billowing spray & rising mist concentrated at waterfall base
+            if (dy >= -5 && dy <= 5 && distWf < wfHalfX * 1.45) {
+              const mistN = Noise.fbm(x * 0.22 + elapsed * 0.65, y * 0.38 - elapsed * 0.95, 202);
+              const radialFalloff = 1 - distWf / (wfHalfX * 1.45);
+              const vertFalloff = 1 - Math.abs(dy) / 5.5;
+              const density = mistN * radialFalloff * vertFalloff * 2.1;
+              if (density > 0.36) {
+                const isSpray = Math.abs(dy) <= 1.5 && density > 0.62;
+                const col = isSpray ? pal.foam : pal.mist;
+                buf.add(x, y, col, Math.min(0.92, (density - 0.32) * 1.45), L_LAKE, MAT.FOAM);
                 continue;
               }
             }
+
             if (y >= wl) {
-              const refl = Math.max(0, 1 - distWf / (wfHalfX * 1.25));
-              const ripN = Noise.fbm(x * 0.14 - elapsed * 0.35, y * 0.38, 13);
-              const wave = 0.5 + 0.5 * Math.sin(x * 0.10 + elapsed * 1.6 + y * 2.2 + ripN * 2.5);
-              if (wave > 0.64) {
+              const refl = Math.max(0, 1 - distWf / (wfHalfX * 1.2));
+              const ripN = Noise.fbm(x * 0.13 - elapsed * 0.32, y * 0.40, 13);
+              // Localized disturbance below waterfall + calm broken horizontal ripples
+              const disturb = dy < 6 ? Math.sin(dy * 1.4 - elapsed * 3.5 + x * 0.3) * 0.25 * refl : 0;
+              const wave = 0.5 + 0.5 * Math.sin(x * 0.08 + elapsed * 1.4 + y * 2.1 + ripN * 2.8) + disturb;
+              if (wave > 0.62) {
                 const c = Color.lerp(pal.waterLit, pal.foam, refl * 0.85);
-                buf.add(x, y, c, 0.55 * (0.4 + refl * 0.6), L_LAKE, MAT.WATER);
+                buf.add(x, y, c, 0.52 * (0.35 + refl * 0.65), L_LAKE, MAT.WATER);
               }
             }
           }

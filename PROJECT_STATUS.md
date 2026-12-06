@@ -1,13 +1,13 @@
 # PROJECT STATUS — Living ASCII Worlds
 
 ## Current Milestone
-- **Final Artistic Polish & GitHub Release Preparation** — Complete (ready for GitHub release; not pushed).
+- **Advanced Environmental Refinement** — Complete (ready for GitHub release; not pushed).
 
 ## Completed Tasks
-- **Baseline Checkpoint**: Committed approved RGB-first pixelated & dithered baseline (`04e3efe`).
-- **City Window Polish (`js/city.js`)**: Added wood-grain floor variation, desk/frame contact shadows, warm desk-lamp illumination across the desk and floor, sky-tinted skyscraper facade shading, varied warm/cream/cool-blue lit windows, and subtle diagonal window-glass sheen.
-- **Waterfall Polish (`js/waterfall.js`)**: Extended the rocky center outcrop naturally to the plunge pool, added wet-rock darkening near the waterfall and boulder bases, vertical bark-ridge shading on the gnarled hero tree, deeper canopy shadow/highlight volume, and broken horizontal lake ripples.
-- **Verification & Release Readiness**: Verified all 8 environmental states, `index.html`, `scenes/city.html`, `scenes/waterfall.html`, zero JS errors, `README.md`, `LICENSE`, and `.github/workflows/pages.yml`.
+- **Rollback Checkpoint**: Preserved `a731120` in local git history.
+- **City Window (`js/city.js`)**: Upgraded interior depth (corner ambient occlusion, warm window sunbeam across duvet and floor, directional desk-lamp cone and bedside-lamp halo), natural draped bedding folds, distant skyline horizon haze, and softer layered clouds.
+- **Waterfall (`js/waterfall.js`)**: Upgraded to true vertical column-coherent waterfall streamlets, concentrated plunge-pool spray and rising mist, localized lake disturbances and broken horizontal ripples, distant mountain atmospheric haze, canopy cast shadows, wet-rock darkening, and vertical bark-ridge texture.
+- **Verification**: Captured before/after screenshots at `1280x800` across all 8 environmental states; verified `index.html`, `scenes/city.html`, and `scenes/waterfall.html` in headless Chrome with zero JS errors.
 
 ## Remaining Tasks
 - [ ] Push `main` to GitHub (`living-ascii-worlds`) and enable GitHub Actions Pages source once approved.
@@ -16,4 +16,4 @@
 - None.
 
 ## Latest Test Results
-- `index.html`, `scenes/city.html`, and `scenes/waterfall.html` verified in headless Chrome with zero JS errors; all 8 states visually verified.
+- All 8 environmental states, gallery homepage, and both scene pages verified in headless Chrome (`1280x800`) with zero JS errors.
