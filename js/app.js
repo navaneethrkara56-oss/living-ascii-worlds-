@@ -12,9 +12,9 @@
 
   if (cityCanvas && createCityScene) {
     const cityPreview = createCityScene(cityCanvas, {
-      targetCols: 74,
-      minCols: 48,
-      maxCols: 80,
+      targetCols: 100,
+      minCols: 60,
+      maxCols: 110,
       fps: 10,
       timeOffset: 105 // Start preview near atmospheric evening/dusk transition
     });
@@ -23,9 +23,9 @@
 
   if (waterfallCanvas && createWaterfallScene) {
     const waterfallPreview = createWaterfallScene(waterfallCanvas, {
-      targetCols: 74,
-      minCols: 48,
-      maxCols: 80,
+      targetCols: 100,
+      minCols: 60,
+      maxCols: 110,
       fps: 10,
       timeOffset: 0
     });

@@ -1,158 +1,183 @@
 /**
  * Living ASCII Worlds — Scene One: The City Window
- * Fixed side-facing bedroom overlooking a city skyline with a continuous
- * Morning -> Noon -> Evening -> Night -> Morning cycle (~210s).
+ * RGB-first pixelated & dithered bedroom overlooking a layered city skyline
+ * with a continuous Morning -> Noon -> Evening -> Night -> Morning cycle (~210s).
  */
 (function (global) {
   'use strict';
 
-  const { Color, Noise, AsciiRenderer } = global.LivingASCII;
+  const { Color, Noise, MAT, RgbBuffer, AsciiRenderer } = global.LivingASCII;
 
-  const CYCLE_SECONDS = 210; // 3.5 minutes
+  const CYCLE_SECONDS = 210;
 
-  // Four atmospheric keyframe palettes (Morning, Noon, Evening, Night)
+  // Depth layers
+  const L_SKY = 0;
+  const L_FAR = 1;
+  const L_NEAR = 2;
+  const L_CURTAIN = 3;
+  const L_ROOM = 4;
+
   const KEYFRAMES = [
-    // 0: MORNING (muted peach & warm yellow sky, soft sunlight, dark unlit city windows)
+    // 0: MORNING — warm peach, rose & gold sunrise
     {
-      skyTop: Color.hex('#6b7b94'),
-      skyMid: Color.hex('#c7927a'),
-      skyBot: Color.hex('#e3be8a'),
-      sun: Color.hex('#f2d699'),
-      moon: Color.hex('#6b7b94'),
-      star: Color.hex('#6b7b94'),
-      cloud: Color.hex('#edd0b2'),
-      bldgFar: Color.hex('#495063'),
-      bldgNear: Color.hex('#2c3240'),
-      winDark: Color.hex('#3f485c'),
-      winLit: Color.hex('#6e778a'),
-      wall: Color.hex('#3a3538'),
-      wallLit: Color.hex('#5c504a'),
-      frame: Color.hex('#6b5e58'),
-      curtain: Color.hex('#786a68'),
-      bed: Color.hex('#525b6e'),
-      pillow: Color.hex('#9e958e'),
-      desk: Color.hex('#59473c'),
-      monitor: Color.hex('#262c36'),
-      screen: Color.hex('#4b5d70'),
-      plant: Color.hex('#4d6b53'),
-      pot: Color.hex('#855847'),
-      bookA: Color.hex('#7d524c'),
-      bookB: Color.hex('#586b75'),
-      bookC: Color.hex('#8a7652'),
-      floor: Color.hex('#262121'),
-      lampGlow: Color.hex('#5c504a'),
-      lampLight: 0.05,
-      winLitAmt: 0.05,
+      skyTop: Color.hex('#566c96'),
+      skyMid: Color.hex('#c48074'),
+      skyBot: Color.hex('#f2bf7c'),
+      sunCore: Color.hex('#fff3c9'),
+      sunGlow: Color.hex('#f7be7c'),
+      moon: Color.hex('#566c96'),
+      star: Color.hex('#566c96'),
+      cloudDark: Color.hex('#cf9887'),
+      cloudLit: Color.hex('#fae0c2'),
+      bldgFar: Color.hex('#525270'),
+      bldgFarLit: Color.hex('#786e8a'),
+      bldgNear: Color.hex('#28283d'),
+      bldgNearLit: Color.hex('#4c4763'),
+      winDark: Color.hex('#444c69'),
+      winLit: Color.hex('#c7d0e0'),
+      wall: Color.hex('#362b30'),
+      wallLit: Color.hex('#785a4d'),
+      floor: Color.hex('#291f1d'),
+      floorLit: Color.hex('#5c453a'),
+      woodDark: Color.hex('#3d2a22'),
+      woodLit: Color.hex('#7d5a47'),
+      curtainDark: Color.hex('#543f45'),
+      curtainLit: Color.hex('#b88579'),
+      bedDark: Color.hex('#3f4863'),
+      bedLit: Color.hex('#8591b0'),
+      pillowDark: Color.hex('#8f7f7a'),
+      pillowLit: Color.hex('#dfd0c5'),
+      plantDark: Color.hex('#2b5235'),
+      plantLit: Color.hex('#73ad68'),
+      pot: Color.hex('#9e5942'),
+      screen: Color.hex('#6389a8'),
+      lampGlow: Color.hex('#ffd285'),
+      lampLight: 0.10,
+      winLitAmt: 0.04,
       starAmt: 0.0
     },
-    // 1: NOON (pale blue sky, restrained bright lighting, clear silhouettes)
+    // 1: NOON — crisp pale-blue daylight
     {
-      skyTop: Color.hex('#547aa5'),
-      skyMid: Color.hex('#7fa3c4'),
-      skyBot: Color.hex('#adc4d9'),
-      sun: Color.hex('#f7ebc6'),
-      moon: Color.hex('#547aa5'),
-      star: Color.hex('#547aa5'),
-      cloud: Color.hex('#dde7f0'),
-      bldgFar: Color.hex('#5e7087'),
-      bldgNear: Color.hex('#343f4f'),
-      winDark: Color.hex('#4f6075'),
-      winLit: Color.hex('#65788f'),
-      wall: Color.hex('#454952'),
-      wallLit: Color.hex('#666d78'),
-      frame: Color.hex('#7a7e87'),
-      curtain: Color.hex('#878d99'),
-      bed: Color.hex('#59687d'),
-      pillow: Color.hex('#babec4'),
-      desk: Color.hex('#69574b'),
-      monitor: Color.hex('#2a3038'),
-      screen: Color.hex('#5a7287'),
-      plant: Color.hex('#507855'),
-      pot: Color.hex('#916352'),
-      bookA: Color.hex('#8a5a54'),
-      bookB: Color.hex('#5c7785'),
-      bookC: Color.hex('#99835b'),
-      floor: Color.hex('#2d2929'),
-      lampGlow: Color.hex('#666d78'),
+      skyTop: Color.hex('#426da1'),
+      skyMid: Color.hex('#729cc7'),
+      skyBot: Color.hex('#b8d2e6'),
+      sunCore: Color.hex('#fffce8'),
+      sunGlow: Color.hex('#d8e8f5'),
+      moon: Color.hex('#426da1'),
+      star: Color.hex('#426da1'),
+      cloudDark: Color.hex('#bdd0e0'),
+      cloudLit: Color.hex('#f2f8fc'),
+      bldgFar: Color.hex('#596c87'),
+      bldgFarLit: Color.hex('#7d91ad'),
+      bldgNear: Color.hex('#2e384a'),
+      bldgNearLit: Color.hex('#516178'),
+      winDark: Color.hex('#4c607a'),
+      winLit: Color.hex('#859db8'),
+      wall: Color.hex('#383c47'),
+      wallLit: Color.hex('#6d7587'),
+      floor: Color.hex('#2b2421'),
+      floorLit: Color.hex('#5c4d44'),
+      woodDark: Color.hex('#45332a'),
+      woodLit: Color.hex('#826554'),
+      curtainDark: Color.hex('#545d6e'),
+      curtainLit: Color.hex('#99a6bd'),
+      bedDark: Color.hex('#42526b'),
+      bedLit: Color.hex('#7b91b0'),
+      pillowDark: Color.hex('#9197a3'),
+      pillowLit: Color.hex('#dae0eb'),
+      plantDark: Color.hex('#2a5934'),
+      plantLit: Color.hex('#66ab66'),
+      pot: Color.hex('#a66049'),
+      screen: Color.hex('#6b91b3'),
+      lampGlow: Color.hex('#758299'),
       lampLight: 0.0,
       winLitAmt: 0.02,
       starAmt: 0.0
     },
-    // 2: EVENING (dusty orange & muted red sky, darkening room, city lights coming on)
+    // 2: EVENING — rich orange, coral & purple sunset
     {
-      skyTop: Color.hex('#2b2d47'),
-      skyMid: Color.hex('#7d494c'),
-      skyBot: Color.hex('#c7744c'),
-      sun: Color.hex('#e08a58'),
-      moon: Color.hex('#b8bfd1'),
-      star: Color.hex('#8c96b0'),
-      cloud: Color.hex('#a86c63'),
-      bldgFar: Color.hex('#352d3d'),
-      bldgNear: Color.hex('#1c1b26'),
-      winDark: Color.hex('#292938'),
-      winLit: Color.hex('#e0ab65'),
-      wall: Color.hex('#262229'),
-      wallLit: Color.hex('#403438'),
-      frame: Color.hex('#4d4145'),
-      curtain: Color.hex('#59484f'),
-      bed: Color.hex('#393d4f'),
-      pillow: Color.hex('#786c70'),
-      desk: Color.hex('#42332e'),
-      monitor: Color.hex('#1a1c24'),
-      screen: Color.hex('#476278'),
-      plant: Color.hex('#334d3c'),
-      pot: Color.hex('#613d34'),
-      bookA: Color.hex('#5c3939'),
-      bookB: Color.hex('#3d4e59'),
-      bookC: Color.hex('#69563d'),
-      floor: Color.hex('#1a161a'),
-      lampGlow: Color.hex('#9c7046'),
-      lampLight: 0.55,
-      winLitAmt: 0.55,
-      starAmt: 0.35
+      skyTop: Color.hex('#2d2752'),
+      skyMid: Color.hex('#9e4454'),
+      skyBot: Color.hex('#eb7f46'),
+      sunCore: Color.hex('#ffda94'),
+      sunGlow: Color.hex('#f07d4a'),
+      moon: Color.hex('#cbd3e8'),
+      star: Color.hex('#a3aec9'),
+      cloudDark: Color.hex('#804257'),
+      cloudLit: Color.hex('#e0815e'),
+      bldgFar: Color.hex('#332540'),
+      bldgFarLit: Color.hex('#593b57'),
+      bldgNear: Color.hex('#171424'),
+      bldgNearLit: Color.hex('#36283d'),
+      winDark: Color.hex('#262338'),
+      winLit: Color.hex('#f7bf5e'),
+      wall: Color.hex('#241c26'),
+      wallLit: Color.hex('#593a3d'),
+      floor: Color.hex('#1c1518'),
+      floorLit: Color.hex('#452d2b'),
+      woodDark: Color.hex('#2e1f1e'),
+      woodLit: Color.hex('#634137'),
+      curtainDark: Color.hex('#3d2936'),
+      curtainLit: Color.hex('#965652'),
+      bedDark: Color.hex('#2c2e45'),
+      bedLit: Color.hex('#635975'),
+      pillowDark: Color.hex('#5e4d57'),
+      pillowLit: Color.hex('#a8827d'),
+      plantDark: Color.hex('#1f3d2a'),
+      plantLit: Color.hex('#4f7d4e'),
+      pot: Color.hex('#804436'),
+      screen: Color.hex('#567ea1'),
+      lampGlow: Color.hex('#ffaf52'),
+      lampLight: 0.68,
+      winLitAmt: 0.62,
+      starAmt: 0.42
     },
-    // 3: NIGHT (deep navy & charcoal sky, moon & stars, illuminated skyscrapers, subtle desk lamp)
+    // 3: NIGHT — deep indigo & navy sky, warm amber skyline & lamp glow
     {
-      skyTop: Color.hex('#0b101c'),
-      skyMid: Color.hex('#121a2b'),
-      skyBot: Color.hex('#1c263b'),
-      sun: Color.hex('#0b101c'),
-      moon: Color.hex('#ded6be'),
-      star: Color.hex('#8999b8'),
-      cloud: Color.hex('#243047'),
-      bldgFar: Color.hex('#161d2b'),
-      bldgNear: Color.hex('#0e121c'),
-      winDark: Color.hex('#171e2b'),
-      winLit: Color.hex('#e3b86b'),
-      wall: Color.hex('#12131a'),
-      wallLit: Color.hex('#1e212b'),
-      frame: Color.hex('#2c303d'),
-      curtain: Color.hex('#282d3b'),
-      bed: Color.hex('#212636'),
-      pillow: Color.hex('#454a59'),
-      desk: Color.hex('#241e1d'),
-      monitor: Color.hex('#11141c'),
-      screen: Color.hex('#3e5b73'),
-      plant: Color.hex('#203328'),
-      pot: Color.hex('#3d2926'),
-      bookA: Color.hex('#3b2729'),
-      bookB: Color.hex('#26323b'),
-      bookC: Color.hex('#423728'),
-      floor: Color.hex('#0c0d12'),
-      lampGlow: Color.hex('#c48f4d'),
+      skyTop: Color.hex('#11162b'),
+      skyMid: Color.hex('#1b2645'),
+      skyBot: Color.hex('#2c3d63'),
+      sunCore: Color.hex('#11162b'),
+      sunGlow: Color.hex('#1b2645'),
+      moon: Color.hex('#f2ebd2'),
+      star: Color.hex('#b0c2e8'),
+      cloudDark: Color.hex('#1f2a47'),
+      cloudLit: Color.hex('#3a4c75'),
+      bldgFar: Color.hex('#181f33'),
+      bldgFarLit: Color.hex('#2c3754'),
+      bldgNear: Color.hex('#0e111f'),
+      bldgNearLit: Color.hex('#212840'),
+      winDark: Color.hex('#181f33'),
+      winLit: Color.hex('#f7c768'),
+      wall: Color.hex('#151724'),
+      wallLit: Color.hex('#292f45'),
+      floor: Color.hex('#12121c'),
+      floorLit: Color.hex('#26222e'),
+      woodDark: Color.hex('#1f181c'),
+      woodLit: Color.hex('#42312e'),
+      curtainDark: Color.hex('#1e2336'),
+      curtainLit: Color.hex('#3b4663'),
+      bedDark: Color.hex('#1c2136'),
+      bedLit: Color.hex('#384366'),
+      pillowDark: Color.hex('#383d52'),
+      pillowLit: Color.hex('#68708c'),
+      plantDark: Color.hex('#182e23'),
+      plantLit: Color.hex('#355c42'),
+      pot: Color.hex('#59342c'),
+      screen: Color.hex('#5483ab'),
+      lampGlow: Color.hex('#ffb357'),
       lampLight: 1.0,
-      winLitAmt: 0.92,
+      winLitAmt: 0.90,
       starAmt: 1.0
     }
   ];
 
   function lerpState(t) {
     const n = KEYFRAMES.length;
-    const scaled = ((t % 1) + 1) % 1 * n;
+    const scaled = (((t % 1) + 1) % 1) * n;
     const i0 = Math.floor(scaled) % n;
     const i1 = (i0 + 1) % n;
     const frac = scaled - Math.floor(scaled);
-    // Smoothstep for gentle transitions
     const s = frac * frac * (3 - 2 * frac);
 
     const a = KEYFRAMES[i0];
@@ -165,473 +190,440 @@
   }
 
   function createCityScene(canvas, options = {}) {
-    let layout = null;
+    let buf = null;
+    let lastQuantT = -1;
+    let geo = null;
 
-    // Normalized building definitions inside window [0..1]
     const FAR_BUILDINGS = [
-      { u0: 0.02, u1: 0.14, h: 0.42 },
-      { u0: 0.13, u1: 0.25, h: 0.56 },
-      { u0: 0.24, u1: 0.38, h: 0.48 },
-      { u0: 0.37, u1: 0.51, h: 0.63 },
-      { u0: 0.50, u1: 0.64, h: 0.51 },
-      { u0: 0.63, u1: 0.78, h: 0.60 },
-      { u0: 0.77, u1: 0.90, h: 0.45 },
-      { u0: 0.89, u1: 0.99, h: 0.53 }
+      { u0: 0.00, u1: 0.09, h: 0.46, crown: 'flat' },
+      { u0: 0.08, u1: 0.17, h: 0.62, crown: 'step' },
+      { u0: 0.16, u1: 0.25, h: 0.51, crown: 'flat' },
+      { u0: 0.24, u1: 0.34, h: 0.68, crown: 'spire' },
+      { u0: 0.33, u1: 0.42, h: 0.55, crown: 'slant' },
+      { u0: 0.41, u1: 0.51, h: 0.64, crown: 'flat' },
+      { u0: 0.50, u1: 0.60, h: 0.74, crown: 'step' },
+      { u0: 0.59, u1: 0.68, h: 0.53, crown: 'flat' },
+      { u0: 0.67, u1: 0.78, h: 0.68, crown: 'spire' },
+      { u0: 0.77, u1: 0.87, h: 0.57, crown: 'flat' },
+      { u0: 0.86, u1: 0.94, h: 0.64, crown: 'step' },
+      { u0: 0.93, u1: 1.00, h: 0.50, crown: 'flat' }
     ];
 
     const NEAR_BUILDINGS = [
-      { u0: 0.04, u1: 0.18, h: 0.52, spire: false },
-      { u0: 0.20, u1: 0.35, h: 0.72, spire: true },
-      { u0: 0.38, u1: 0.50, h: 0.44, spire: false },
-      { u0: 0.52, u1: 0.68, h: 0.78, spire: true },
-      { u0: 0.70, u1: 0.84, h: 0.58, spire: false },
-      { u0: 0.86, u1: 0.97, h: 0.66, spire: false }
+      { u0: 0.02, u1: 0.12, h: 0.56, style: 'grid', crown: 'watertower' },
+      { u0: 0.13, u1: 0.25, h: 0.76, style: 'bands', crown: 'setback' },
+      { u0: 0.26, u1: 0.36, h: 0.48, style: 'paired', crown: 'flat' },
+      { u0: 0.37, u1: 0.49, h: 0.85, style: 'grid', crown: 'spire' },
+      { u0: 0.50, u1: 0.59, h: 0.55, style: 'tall', crown: 'slant' },
+      { u0: 0.60, u1: 0.73, h: 0.80, style: 'bands', crown: 'setback' },
+      { u0: 0.74, u1: 0.84, h: 0.62, style: 'paired', crown: 'watertower' },
+      { u0: 0.85, u1: 0.97, h: 0.71, style: 'grid', crown: 'step' }
     ];
 
-    function buildLayout(cols, rows) {
-      const winX0 = Math.round(cols * 0.21);
-      const winX1 = Math.round(cols * 0.77);
-      const winY0 = Math.round(rows * 0.10);
-      const winY1 = Math.round(rows * 0.68);
+    function buildStaticScene(cols, rows, pal) {
+      if (!buf || buf.cols !== cols || buf.rows !== rows) {
+        buf = new RgbBuffer(cols, rows);
+      }
+
+      const winX0 = Math.round(cols * 0.22);
+      const winX1 = Math.round(cols * 0.81);
+      const winY0 = Math.round(rows * 0.07);
+      const winY1 = Math.round(rows * 0.66);
       const winW = winX1 - winX0;
       const winH = winY1 - winY0;
       const mullionX = Math.round((winX0 + winX1) * 0.5);
-
-      const cells = new Array(cols * rows);
-
-      // Precompute exterior building map inside window
-      const extMap = new Array(winW * winH);
-      for (let wy = 0; wy < winH; wy++) {
-        const vFromBot = 1 - wy / winH;
-        for (let wx = 0; wx < winW; wx++) {
-          const u = wx / winW;
-          let type = 'sky';
-          let bIdx = -1;
-          let isWindow = false;
-          let winThreshold = 1;
-          let ch = ' ';
-
-          // Check near skyscrapers first
-          for (let i = 0; i < NEAR_BUILDINGS.length; i++) {
-            const b = NEAR_BUILDINGS[i];
-            if (u >= b.u0 && u <= b.u1) {
-              if (vFromBot <= b.h) {
-                type = 'near';
-                bIdx = i;
-                const localX = wx - Math.round(b.u0 * winW);
-                const localY = wy;
-                const isEdge =
-                  wx === Math.round(b.u0 * winW) ||
-                  wx === Math.round(b.u1 * winW) ||
-                  vFromBot > b.h - 0.04;
-                if (isEdge) {
-                  ch = vFromBot > b.h - 0.04 ? '_' : '|';
-                } else if (localX % 2 === 1 && localY % 2 === 1) {
-                  isWindow = true;
-                  winThreshold = Noise.hash2(wx, wy, 42 + i);
-                  ch = winThreshold > 0.5 ? '#' : '=';
-                } else {
-                  ch = Noise.hash2(wx, wy, 11) > 0.7 ? ':' : ' ';
-                }
-                break;
-              } else if (b.spire && Math.abs(u - (b.u0 + b.u1) * 0.5) < 0.012 && vFromBot <= b.h + 0.11) {
-                type = vFromBot > b.h + 0.09 ? 'beacon' : 'near';
-                ch = vFromBot > b.h + 0.09 ? '*' : '|';
-                break;
-              }
-            }
-          }
-
-          if (type === 'sky') {
-            for (let i = 0; i < FAR_BUILDINGS.length; i++) {
-              const b = FAR_BUILDINGS[i];
-              if (u >= b.u0 && u <= b.u1 && vFromBot <= b.h) {
-                type = 'far';
-                bIdx = i;
-                const localX = wx - Math.round(b.u0 * winW);
-                if (localX % 3 === 1 && wy % 2 === 1 && vFromBot < b.h - 0.05) {
-                  isWindow = true;
-                  winThreshold = Noise.hash2(wx, wy, 99 + i) * 1.15;
-                  ch = ':';
-                } else {
-                  ch = Noise.hash2(wx, wy, 5) > 0.65 ? '.' : ':';
-                }
-                break;
-              }
-            }
-          }
-
-          const isStar = type === 'sky' && Noise.hash2(wx, wy, 777) > 0.986;
-          extMap[wy * winW + wx] = {
-            type,
-            bIdx,
-            isWindow,
-            winThreshold,
-            isStar,
-            starCh: Noise.hash2(wx, wy, 31) > 0.5 ? '.' : '*',
-            ch
-          };
-        }
-      }
-
-      // Build static interior room layout
       const floorY = Math.round(rows * 0.84);
-      const lampX = Math.round(cols * 0.90);
-      const lampY = Math.round(rows * 0.55);
 
+      const deskLampX = Math.round(cols * 0.91);
+      const deskLampY = Math.round(rows * 0.50);
+      const bedLampX = Math.round(cols * 0.05);
+      const bedLampY = Math.round(rows * 0.54);
+
+      // 1. Interior walls & floor (skip window opening)
       for (let y = 0; y < rows; y++) {
-        const v = y / rows;
         for (let x = 0; x < cols; x++) {
-          const u = x / cols;
-          const idx = y * cols + x;
-
-          // Inside window opening
-          if (x > winX0 && x < winX1 && y > winY0 && y < winY1) {
-            cells[idx] = { zone: 'window', wx: x - winX0, wy: y - winY0 };
-            continue;
-          }
-
-          // Window frame & sill
-          if (
-            (x >= winX0 && x <= winX1 && (y === winY0 || y === winY1)) ||
-            (y >= winY0 && y <= winY1 && (x === winX0 || x === winX1))
-          ) {
-            const isCorner = (x === winX0 || x === winX1) && (y === winY0 || y === winY1);
-            const ch = isCorner ? '+' : (y === winY0 || y === winY1 ? '-' : '|');
-            cells[idx] = { zone: 'frame', ch };
-            continue;
-          }
-
-          // Window sill extension
-          if (y === winY1 + 1 && x >= winX0 - 1 && x <= winX1 + 1) {
-            cells[idx] = { zone: 'frame', ch: '=' };
-            continue;
-          }
-
-          // Floor
+          if (x > winX0 && x < winX1 && y > winY0 && y < winY1) continue;
           if (y >= floorY) {
-            const ch = y === floorY ? '_' : (Noise.hash2(x, y, 8) > 0.8 ? '-' : ' ');
-            cells[idx] = { zone: 'floor', ch };
-            continue;
+            const plank = y === floorY ? 0.8 : (y % 3 === 0 ? 0.25 : 0.55);
+            const distWin = Math.max(0, 1 - Math.abs(x - cols * 0.5) / (cols * 0.45));
+            const col = Color.lerp(pal.floor, pal.floorLit, plank * 0.6 + distWin * 0.4);
+            buf.put(x, y, col, L_ROOM, MAT.WOOD);
+          } else {
+            const dDesk = Math.hypot((x - deskLampX) * 0.58, y - deskLampY);
+            const dBed = Math.hypot((x - bedLampX) * 0.58, y - bedLampY);
+            const lampW = Math.max(
+              Math.max(0, 1 - dDesk / (rows * 0.50)),
+              Math.max(0, 1 - dBed / (rows * 0.34)) * 0.75
+            ) * pal.lampLight;
+            const dWin = Math.max(0, Math.min(Math.abs(x - winX0), Math.abs(x - winX1))) / (cols * 0.28);
+            const sunW = Math.max(0, 1 - dWin) * (1 - pal.starAmt) * 0.55;
+            let col = Color.lerp(pal.wall, pal.wallLit, sunW);
+            col = Color.lerp(col, pal.lampGlow, lampW * 0.58);
+            buf.put(x, y, col, L_ROOM, MAT.FABRIC);
           }
-
-          // Wall default
-          const distLamp = Math.hypot((x - lampX) * 0.65, y - lampY);
-          const lampFactor = Math.max(0, 1 - distLamp / (rows * 0.42));
-          const wallCh = Noise.hash2(x, y, 19) > 0.92 ? '.' : ' ';
-          cells[idx] = { zone: 'wall', ch: wallCh, lampFactor };
         }
       }
 
-      // Helper to stamp interior elements
-      const stamp = (x, y, zone, ch) => {
-        if (x < 0 || x >= cols || y < 0 || y >= rows) return;
-        const c = cells[y * cols + x];
-        c.zone = zone;
-        c.ch = ch;
+      // 2. Framed wall prints (left & right walls)
+      const drawFrame = (fx0, fy0, fx1, fy1) => {
+        for (let y = fy0; y <= fy1; y++) {
+          for (let x = fx0; x <= fx1; x++) {
+            const border = x === fx0 || x === fx1 || y === fy0 || y === fy1;
+            const col = border ? pal.woodDark : (y < (fy0 + fy1) * 0.55 ? pal.skyMid : pal.bldgNear);
+            buf.put(x, y, col, L_ROOM, border ? MAT.WOOD : MAT.SOLID);
+          }
+        }
       };
+      drawFrame(Math.round(cols * 0.02), Math.round(rows * 0.16), Math.round(cols * 0.07), Math.round(rows * 0.34));
+      drawFrame(Math.round(cols * 0.90), Math.round(rows * 0.14), Math.round(cols * 0.97), Math.round(rows * 0.32));
 
-      // 1. Bookshelf (left wall)
-      const bsX0 = Math.round(cols * 0.03);
-      const bsX1 = Math.round(cols * 0.16);
-      const bsY0 = Math.round(rows * 0.16);
+      // 3. Bookshelf + colourful books + trailing top vine
+      const bsX0 = Math.round(cols * 0.08);
+      const bsX1 = Math.round(cols * 0.19);
+      const bsY0 = Math.round(rows * 0.14);
       const bsY1 = Math.round(rows * 0.58);
+      const shelfStep = Math.max(4, Math.floor((bsY1 - bsY0) / 4));
+      const bookCols = [
+        Color.hex('#a84d46'), Color.hex('#49788c'), Color.hex('#b8924f'),
+        Color.hex('#78557d'), Color.hex('#527d58'), Color.hex('#c2764c')
+      ];
       for (let y = bsY0; y <= bsY1; y++) {
-        const isShelf = y === bsY0 || y === bsY1 || (y - bsY0) % Math.max(3, Math.floor((bsY1 - bsY0) / 4)) === 0;
+        const relY = y - bsY0;
+        const isShelf = y === bsY0 || y === bsY1 || relY % shelfStep === 0;
+        const rowInShelf = relY % shelfStep;
         for (let x = bsX0; x <= bsX1; x++) {
-          if (x === bsX0 || x === bsX1) {
-            stamp(x, y, 'desk', '|');
-          } else if (isShelf) {
-            stamp(x, y, 'desk', '=');
+          if (x === bsX0 || x === bsX1 || isShelf) {
+            const col = x === bsX0 || isShelf ? pal.woodLit : pal.woodDark;
+            buf.put(x, y, Color.lerp(col, pal.wall, 0.25), L_ROOM, MAT.WOOD);
           } else {
-            const h = Noise.hash2(x, Math.floor(y / 3), 55);
-            if (h > 0.25) {
-              const bZone = h > 0.72 ? 'bookA' : h > 0.48 ? 'bookB' : 'bookC';
-              stamp(x, y, bZone, h > 0.85 ? '[' : '|');
+            const colSeed = Noise.hash2(x, Math.floor(relY / shelfStep), 55);
+            const bookH = colSeed > 0.72 ? 1 : colSeed > 0.35 ? 2 : 0;
+            if (colSeed > 0.16 && rowInShelf >= bookH) {
+              const bc = bookCols[((x * 7 + Math.floor(relY / shelfStep) * 3) % bookCols.length)];
+              const shaded = Color.lerp(bc, pal.wall, pal.starAmt * 0.45);
+              buf.put(x, y, shaded, L_ROOM, MAT.WOOD);
+            } else {
+              buf.put(x, y, Color.scale(pal.woodDark, 0.6), L_ROOM, MAT.WOOD);
             }
           }
         }
       }
-
-      // 2. Bed & Pillows (bottom-left foreground)
-      const bedX0 = Math.round(cols * 0.02);
-      const bedX1 = Math.round(cols * 0.44);
-      const bedTop = Math.round(rows * 0.70);
-      const bedBot = Math.round(rows * 0.85);
-      // Headboard
-      for (let y = bedTop - 3; y <= bedBot; y++) {
-        stamp(bedX0, y, 'frame', '|');
-        stamp(bedX0 + 1, y, 'frame', '#');
-      }
-      // Pillows
-      const pilX1 = bedX0 + Math.max(6, Math.round((bedX1 - bedX0) * 0.24));
-      for (let y = bedTop - 1; y <= bedTop + 1; y++) {
-        for (let x = bedX0 + 2; x <= pilX1; x++) {
-          const ch = y === bedTop - 1 ? '_' : (x === bedX0 + 2 ? '(' : x === pilX1 ? ')' : '=');
-          stamp(x, y, 'pillow', ch);
+      // Trailing plant atop bookshelf
+      const vpX = bsX1 - 2, vpY = bsY0 - 1;
+      for (let dy = -3; dy <= 5; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const d = Math.hypot(dx * 0.7, dy * 0.5);
+          if (d < 2.6 + Noise.hash2(vpX + dx, vpY + dy, 9) * 1.2 && (dy <= 1 || dx >= 0)) {
+            const c = dy < 0 ? pal.plantLit : pal.plantDark;
+            buf.put(vpX + dx, vpY + dy, c, L_ROOM, MAT.FOLIAGE);
+          }
         }
       }
-      // Mattress & Blanket
+
+      // 4. Bed, pillows, textured duvet & bedside lamp (bottom-left)
+      const bedX0 = Math.round(cols * 0.02);
+      const bedX1 = Math.round(cols * 0.48);
+      const bedTop = Math.round(rows * 0.69);
+      const bedBot = Math.round(rows * 0.85);
+      // Bedside lamp
+      buf.put(bedLampX, bedLampY + 2, pal.woodDark, L_ROOM, MAT.WOOD);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dy === -1 && Math.abs(dx) === 2) continue;
+          const col = pal.lampLight > 0.2 ? pal.lampGlow : pal.pillowLit;
+          buf.put(bedLampX + dx, bedLampY + dy, col, L_ROOM, MAT.GLOW);
+        }
+      }
+      // Headboard
+      for (let y = bedTop - 5; y <= bedBot; y++) {
+        buf.put(bedX0, y, pal.woodLit, L_ROOM, MAT.WOOD);
+        buf.put(bedX0 + 1, y, pal.woodDark, L_ROOM, MAT.WOOD);
+      }
+      // Two plump pillows
+      const pilX1 = bedX0 + Math.max(10, Math.round((bedX1 - bedX0) * 0.28));
+      for (let y = bedTop - 3; y <= bedTop + 1; y++) {
+        for (let x = bedX0 + 2; x <= pilX1; x++) {
+          if (y === bedTop - 3 && (x === bedX0 + 2 || x === pilX1)) continue;
+          const vP = (y - (bedTop - 3)) / 4;
+          const col = Color.lerp(pal.pillowLit, pal.pillowDark, vP * 0.8);
+          buf.put(x, y, col, L_ROOM, MAT.FABRIC);
+        }
+      }
+      // Shaded rumpled duvet
       for (let y = bedTop + 1; y <= bedBot; y++) {
         for (let x = bedX0 + 2; x <= bedX1; x++) {
-          if (y === bedBot) {
-            stamp(x, y, 'frame', (x === bedX0 + 2 || x === bedX1) ? '|' : '_');
-          } else if (y === bedTop + 1 && x <= pilX1) {
-            continue;
-          } else {
-            const ch = y === bedTop + 1 ? '~' : (y === bedTop + 2 ? '-' : (Noise.hash2(x, y, 12) > 0.7 ? ':' : '='));
-            stamp(x, y, 'bed', ch);
-          }
+          if (y === bedTop + 1 && x <= pilX1) continue;
+          const vB = (y - bedTop) / (bedBot - bedTop);
+          const fold = Math.sin(x * 0.34 + y * 0.85) * 0.25;
+          const k = Math.max(0, Math.min(1, 0.82 - vB * 0.65 + fold));
+          const col = Color.lerp(pal.bedDark, pal.bedLit, k);
+          buf.put(x, y, col, L_ROOM, MAT.FABRIC);
         }
       }
 
-      // 3. Desk, Monitor & Desk Lamp (bottom-right)
-      const dX0 = Math.round(cols * 0.58);
-      const dX1 = Math.round(cols * 0.96);
+      // 5. Window frame, sill, and draped curtains
+      for (let y = winY0 - 1; y <= winY1 + 1; y++) {
+        for (let x = winX0 - 1; x <= winX1 + 1; x++) {
+          if (x > winX0 && x < winX1 && y > winY0 && y < winY1) continue;
+          const isLit = y === winY1 + 1 || x === winX0 - 1 || y === winY0 - 1;
+          buf.put(x, y, isLit ? pal.woodLit : pal.woodDark, L_CURTAIN, MAT.WOOD);
+        }
+      }
+      for (let y = winY0 + 1; y < winY1; y++) {
+        buf.put(mullionX, y, pal.woodDark, L_CURTAIN, MAT.WOOD);
+      }
+      // Draped curtains with tie-back waist
+      const baseCW = Math.max(4, Math.round(winW * 0.08));
+      for (let wy = 1; wy < winH; wy++) {
+        const vW = wy / winH;
+        const waist = Math.exp(-Math.pow((vW - 0.58) / 0.14, 2)) * 2.2;
+        const cw = Math.max(2, Math.round(baseCW - waist));
+        for (let wx = 1; wx <= cw; wx++) {
+          const fold = 0.5 + 0.5 * Math.sin(wx * 1.4);
+          const cL = Color.lerp(pal.curtainDark, pal.curtainLit, wx === cw ? 0.95 : fold * 0.75);
+          buf.put(winX0 + wx, winY0 + wy, cL, L_CURTAIN, MAT.FABRIC);
+          buf.put(winX1 - wx, winY0 + wy, cL, L_CURTAIN, MAT.FABRIC);
+        }
+      }
+
+      // 6. Sill plants & small stack of books
+      const drawSillPlant = (px) => {
+        for (let dy = -2; dy <= 0; dy++) {
+          const w = dy === -2 ? 2 : 1;
+          for (let dx = -w; dx <= w; dx++) {
+            buf.put(px + dx, winY1 - 1 + dy, pal.pot, L_CURTAIN, MAT.WOOD);
+          }
+        }
+        for (let dy = -6; dy <= -3; dy++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            const d = Math.hypot(dx * 0.6, dy + 4.5);
+            if (d < 2.2 + Noise.hash2(px + dx, dy, 13) * 0.9) {
+              buf.put(px + dx, winY1 - 1 + dy, dy < -4 ? pal.plantLit : pal.plantDark, L_CURTAIN, MAT.FOLIAGE);
+            }
+          }
+        }
+      };
+      drawSillPlant(Math.round(cols * 0.34));
+      drawSillPlant(Math.round(cols * 0.65));
+
+      // 7. Right-side Desk, Chair back, Monitor, Mug & Desk Lamp
+      const dX0 = Math.round(cols * 0.56);
+      const dX1 = Math.round(cols * 0.97);
       const dTop = Math.round(rows * 0.69);
       const dBot = Math.round(rows * 0.85);
       for (let x = dX0; x <= dX1; x++) {
-        stamp(x, dTop, 'desk', '=');
-        stamp(x, dTop + 1, 'desk', '-');
+        buf.put(x, dTop, pal.woodLit, L_ROOM, MAT.WOOD);
+        buf.put(x, dTop + 1, pal.woodDark, L_ROOM, MAT.WOOD);
       }
       for (let y = dTop + 2; y <= dBot; y++) {
-        stamp(dX0 + 1, y, 'desk', '|');
-        stamp(dX1 - 1, y, 'desk', '|');
+        buf.put(dX0 + 1, y, pal.woodDark, L_ROOM, MAT.WOOD);
+        buf.put(dX1 - 1, y, pal.woodDark, L_ROOM, MAT.WOOD);
+      }
+      // Chair back beside desk
+      const chX0 = Math.round(cols * 0.57);
+      const chX1 = Math.round(cols * 0.64);
+      for (let y = dTop - 8; y <= dBot; y++) {
+        for (let x = chX0; x <= chX1; x++) {
+          if (y < dTop || x === chX0 || x === chX1) {
+            buf.put(x, y, Color.scale(pal.woodDark, 0.85), L_ROOM, MAT.FABRIC);
+          }
+        }
       }
       // Monitor
       const mX0 = Math.round(cols * 0.68);
-      const mX1 = Math.round(cols * 0.83);
-      const mY0 = Math.round(rows * 0.51);
+      const mX1 = Math.round(cols * 0.84);
+      const mY0 = Math.round(rows * 0.50);
       const mY1 = dTop - 2;
       for (let y = mY0; y <= mY1; y++) {
         for (let x = mX0; x <= mX1; x++) {
           const border = x === mX0 || x === mX1 || y === mY0 || y === mY1;
           if (border) {
-            stamp(x, y, 'monitor', (y === mY0 || y === mY1) ? '-' : '|');
+            buf.put(x, y, Color.scale(pal.bldgNear, 0.85), L_ROOM, MAT.SOLID);
           } else {
-            const hasCode = Noise.hash2(Math.floor(x / 2), y, 61) > 0.55;
-            stamp(x, y, 'screen', hasCode ? '-' : ' ');
+            const relY = y - mY0, relX = x - mX0;
+            const lineLen = 4 + Math.floor(Noise.hash2(relY, 1, 61) * (mX1 - mX0 - 7));
+            const isCode = relY % 2 === 1 && relX >= 2 && relX <= lineLen;
+            buf.put(x, y, isCode ? pal.screen : Color.scale(pal.bldgNear, 0.65), L_ROOM, MAT.SOLID);
           }
         }
       }
       const mMid = Math.round((mX0 + mX1) * 0.5);
-      stamp(mMid, mY1 + 1, 'monitor', '|');
-      for (let x = mMid - 2; x <= mMid + 2; x++) {
-        stamp(x, dTop - 1, 'monitor', '_');
+      buf.put(mMid, mY1 + 1, pal.woodDark, L_ROOM, MAT.SOLID);
+      for (let x = mMid - 3; x <= mMid + 3; x++) buf.put(x, dTop - 1, pal.woodDark, L_ROOM, MAT.SOLID);
+      // Mug
+      const mugX = mX0 - 4;
+      for (let y = dTop - 2; y <= dTop - 1; y++) {
+        buf.put(mugX, y, pal.pillowLit, L_ROOM, MAT.SOLID);
+        buf.put(mugX + 1, y, pal.pillowLit, L_ROOM, MAT.SOLID);
+      }
+      // Desk Lamp
+      for (let x = deskLampX - 2; x <= deskLampX + 2; x++) buf.put(x, dTop - 1, pal.woodDark, L_ROOM, MAT.SOLID);
+      for (let y = deskLampY + 2; y < dTop - 1; y++) buf.put(deskLampX + 1, y, pal.woodLit, L_ROOM, MAT.SOLID);
+      for (let dx = -2; dx <= 1; dx++) buf.put(deskLampX + dx, deskLampY, pal.woodLit, L_ROOM, MAT.SOLID);
+      for (let dx = -2; dx <= 0; dx++) {
+        buf.put(deskLampX + dx, deskLampY + 1, pal.lampLight > 0.2 ? pal.lampGlow : pal.pillowLit, L_ROOM, MAT.GLOW);
       }
 
-      // Desk Lamp
-      const lX = Math.round(cols * 0.90);
-      const lBaseY = dTop - 1;
-      for (let x = lX - 1; x <= lX + 1; x++) stamp(x, lBaseY, 'monitor', '_');
-      for (let y = lampY + 2; y < lBaseY; y++) stamp(lX + 1, y, 'monitor', '|');
-      stamp(lX - 1, lampY, 'frame', '/');
-      stamp(lX, lampY, 'frame', '_');
-      stamp(lX + 1, lampY, 'frame', '\\');
-      stamp(lX - 2, lampY + 1, 'frame', '/');
-      stamp(lX - 1, lampY + 1, 'lampBulb', '*');
-      stamp(lX, lampY + 1, 'lampBulb', '*');
-      stamp(lX + 1, lampY + 1, 'frame', '\\');
+      // 8. Exterior Sky & Skyline inside window opening (layers 0..2)
+      for (let wy = 1; wy < winH; wy++) {
+        const vFromTop = wy / winH;
+        const vFromBot = 1 - vFromTop;
+        const skyCol = Color.mix3(pal.skyTop, pal.skyMid, pal.skyBot, vFromTop);
+        for (let wx = 1; wx < winW; wx++) {
+          const x = winX0 + wx;
+          const y = winY0 + wy;
+          if (buf.staticLayer[y * cols + x] >= L_CURTAIN) continue;
 
-      // 4. Indoor Plant on window sill
-      const pX = Math.round(cols * 0.29);
-      const pY = winY1;
-      for (let dy = -1; dy <= 0; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          stamp(pX + dx, pY + dy, 'pot', dy === 0 ? '#' : (dx === 0 ? '_' : '\\'));
+          const u = wx / winW;
+          let placed = false;
+
+          // Foreground skyscrapers
+          for (let i = 0; i < NEAR_BUILDINGS.length; i++) {
+            const b = NEAR_BUILDINGS[i];
+            if (u < b.u0 || u > b.u1) continue;
+            const bMid = (b.u0 + b.u1) * 0.5;
+            const bHalf = (b.u1 - b.u0) * 0.5;
+            const distC = Math.abs(u - bMid) / bHalf;
+            let effH = b.h;
+            if ((b.crown === 'setback' || b.crown === 'step') && distC > 0.55) effH -= 0.09;
+            if (b.crown === 'slant') effH -= (u - b.u0) * 0.55;
+
+            if (vFromBot <= effH) {
+              const localX = wx - Math.round(b.u0 * winW);
+              const isEdge = u - b.u0 < 0.008 || vFromBot > effH - 0.028;
+              let winSlot = false;
+              if (!isEdge) {
+                if (b.style === 'bands') winSlot = wy % 2 === 1 && localX % 2 === 1;
+                else if (b.style === 'paired') winSlot = wy % 3 !== 0 && (localX % 4 === 1 || localX % 4 === 2);
+                else if (b.style === 'tall') winSlot = wy % 2 === 0 && localX % 3 === 1;
+                else winSlot = wy % 2 === 1 && localX % 3 !== 0;
+              }
+              if (winSlot) {
+                const floorSeed = Noise.hash2(i, Math.floor(wy / 2), 200);
+                const cellSeed = Noise.hash2(wx, wy, 42 + i);
+                const lit = (floorSeed * 0.42 + cellSeed * 0.58) < pal.winLitAmt;
+                buf.put(x, y, lit ? pal.winLit : pal.winDark, L_NEAR, lit ? MAT.WINDOW : MAT.BUILDING);
+              } else {
+                const col = isEdge ? pal.bldgNearLit : pal.bldgNear;
+                buf.put(x, y, col, L_NEAR, MAT.BUILDING);
+              }
+              placed = true;
+              break;
+            } else if (b.crown === 'spire' && distC < 0.08 && vFromBot <= b.h + 0.12) {
+              buf.put(x, y, pal.bldgNearLit, L_NEAR, MAT.BUILDING);
+              placed = true;
+              break;
+            } else if (b.crown === 'watertower' && distC < 0.34 && vFromBot <= b.h + 0.08) {
+              buf.put(x, y, pal.bldgNearLit, L_NEAR, MAT.BUILDING);
+              placed = true;
+              break;
+            }
+          }
+          if (placed) continue;
+
+          // Far skyline
+          for (let i = 0; i < FAR_BUILDINGS.length; i++) {
+            const b = FAR_BUILDINGS[i];
+            if (u < b.u0 || u > b.u1) continue;
+            const bMid = (b.u0 + b.u1) * 0.5;
+            let effH = b.h;
+            if (b.crown === 'step' && Math.abs(u - bMid) > (b.u1 - b.u0) * 0.28) effH -= 0.07;
+            if (b.crown === 'slant') effH -= (b.u1 - u) * 0.4;
+            if (vFromBot <= effH) {
+              const isTop = vFromBot > effH - 0.025;
+              buf.put(x, y, isTop ? pal.bldgFarLit : pal.bldgFar, L_FAR, MAT.BUILDING);
+              placed = true;
+              break;
+            }
+          }
+          if (placed) continue;
+
+          // Sky
+          buf.put(x, y, skyCol, L_SKY, MAT.SKY);
         }
       }
-      const leaves = [
-        [-2, -2, '\\'], [0, -2, '|'], [2, -2, '/'],
-        [-3, -3, '('], [-1, -3, 'Y'], [1, -3, 'Y'], [3, -3, ')'],
-        [-2, -4, '*'], [0, -4, '*'], [2, -4, '&']
-      ];
-      for (let i = 0; i < leaves.length; i++) {
-        stamp(pX + leaves[i][0], pY + leaves[i][1], 'plant', leaves[i][2]);
-      }
 
-      layout = {
-        cols,
-        rows,
-        winX0,
-        winX1,
-        winY0,
-        winY1,
-        winW,
-        winH,
-        mullionX,
-        cells,
-        extMap
-      };
+      geo = { winX0, winX1, winY0, winY1, winW, winH };
     }
 
     const renderer = new AsciiRenderer(canvas, {
-      targetCols: options.targetCols ?? 136,
-      minCols: options.minCols ?? 60,
-      maxCols: options.maxCols ?? 150,
+      targetCols: options.targetCols ?? 200,
+      minCols: options.minCols ?? 84,
+      maxCols: options.maxCols ?? 240,
       fps: options.fps ?? 15,
-      bgColor: Color.hex('#0a0b10'),
-      onResize: buildLayout,
+      bgColor: Color.hex('#0d0f17'),
+      onResize(cols, rows) {
+        lastQuantT = -1;
+        const cycleT = ((options.timeOffset || 0) % CYCLE_SECONDS) / CYCLE_SECONDS;
+        buildStaticScene(cols, rows, lerpState(cycleT));
+      },
       onRender(r, dt, elapsed) {
-        if (!layout) return;
-        const { cols, rows, winX0, winY0, winW, winH, mullionX, cells, extMap } = layout;
-
+        if (!buf || !geo) return;
         const cycleT = ((elapsed + (options.timeOffset || 0)) % CYCLE_SECONDS) / CYCLE_SECONDS;
+        // Quantize state rebuilds to 120 smooth steps per cycle (~1.75s) for low CPU
+        const quantT = Math.floor(cycleT * 120);
         const pal = lerpState(cycleT);
+        if (quantT !== lastQuantT) {
+          lastQuantT = quantT;
+          buildStaticScene(r.cols, r.rows, pal);
+        }
 
-        // Celestial positions inside window [0..1]
-        // Sun visible from t = 0.00 (morning) through 0.25 (noon) to 0.56 (evening)
+        buf.beginFrame();
+        const { winX0, winY0, winW, winH } = geo;
+
+        // Dynamic Sun / Moon & Sky Glow
         const sunProgress = cycleT / 0.58;
         const sunVisible = cycleT < 0.58;
-        const sunU = 0.12 + sunProgress * 0.76;
-        const sunV = 0.62 - Math.sin(sunProgress * Math.PI) * 0.48;
-        const sunX = Math.round(sunU * winW);
-        const sunY = Math.round(sunV * winH);
+        const sunX = winX0 + Math.round((0.14 + sunProgress * 0.72) * winW);
+        const sunY = winY0 + Math.round((0.64 - Math.sin(sunProgress * Math.PI) * 0.46) * winH);
 
-        // Moon visible from t = 0.50 (evening) through 0.75 (night) to 1.00 (morning)
         const moonProgress = Math.max(0, (cycleT - 0.50) / 0.50);
         const moonVisible = cycleT >= 0.50;
-        const moonU = 0.34 + moonProgress * 0.56;
-        const moonV = 0.56 - Math.sin(moonProgress * Math.PI) * 0.40;
-        const moonX = Math.round(moonU * winW);
-        const moonY = Math.round(moonV * winH);
+        const moonX = winX0 + Math.round((0.32 + moonProgress * 0.56) * winW);
+        const moonY = winY0 + Math.round((0.56 - Math.sin(moonProgress * Math.PI) * 0.38) * winH);
 
         const cloudShift = elapsed * 0.35;
 
-        for (let y = 0; y < rows; y++) {
-          for (let x = 0; x < cols; x++) {
-            const cell = cells[y * cols + x];
+        for (let wy = 1; wy < winH; wy++) {
+          for (let wx = 1; wx < winW; wx++) {
+            const x = winX0 + wx;
+            const y = winY0 + wy;
+            const idx = y * r.cols + x;
+            if (buf.layer[idx] !== L_SKY) continue;
 
-            if (cell.zone === 'window') {
-              const wx = cell.wx;
-              const wy = cell.wy;
-
-              // Window mullion
-              if (x === mullionX) {
-                r.setCell(x, y, '|', pal.frame, pal.wall);
+            if (sunVisible) {
+              const dS = Math.hypot((x - sunX) * 0.62, y - sunY);
+              if (dS < 3.4) {
+                buf.add(x, y, pal.sunCore, 1, L_SKY, MAT.GLOW);
+                continue;
+              } else if (dS < 14) {
+                buf.add(x, y, pal.sunGlow, (1 - dS / 14) * 0.65, L_SKY, MAT.SKY);
+              }
+            }
+            if (moonVisible) {
+              const dM = Math.hypot((x - moonX) * 0.62, y - moonY);
+              if (dM < 2.2) {
+                buf.add(x, y, pal.moon, 1, L_SKY, MAT.GLOW);
                 continue;
               }
-
-              // Curtains on left & right inner edges of window
-              const sway = Math.round(Math.sin(elapsed * 0.8 + wy * 0.25) * 0.4);
-              const curtainW = Math.max(2, Math.round(winW * 0.07)) + sway;
-              if (wx <= curtainW || wx >= winW - curtainW) {
-                const fold = (wx + wy) % 2 === 0 ? '|' : ':';
-                r.setCell(x, y, fold, pal.curtain, pal.wall);
-                continue;
-              }
-
-              const ext = extMap[wy * winW + wx];
-              const skyFrac = wy / winH;
-              const skyBg =
-                skyFrac < 0.5
-                  ? Color.lerp(pal.skyTop, pal.skyMid, skyFrac * 2)
-                  : Color.lerp(pal.skyMid, pal.skyBot, (skyFrac - 0.5) * 2);
-
-              if (ext.type === 'near') {
-                if (ext.isWindow) {
-                  const lit = ext.winThreshold < pal.winLitAmt;
-                  const fg = lit ? pal.winLit : pal.winDark;
-                  r.setCell(x, y, ext.ch, fg, pal.bldgNear);
-                } else {
-                  r.setCell(x, y, ext.ch, pal.winDark, pal.bldgNear);
-                }
-              } else if (ext.type === 'beacon') {
-                const blink = pal.winLitAmt > 0.3 && Math.sin(elapsed * 3.1) > 0.35;
-                r.setCell(x, y, blink ? '*' : '|', blink ? Color.hex('#c95b5b') : pal.bldgNear, skyBg);
-              } else if (ext.type === 'far') {
-                if (ext.isWindow && ext.winThreshold < pal.winLitAmt * 0.65) {
-                  r.setCell(x, y, ':', Color.lerp(pal.bldgFar, pal.winLit, 0.55), pal.bldgFar);
-                } else {
-                  r.setCell(x, y, ext.ch, Color.scale(pal.bldgFar, 0.85), pal.bldgFar);
-                }
-              } else {
-                // Sky: Sun, Moon, Clouds, Stars
-                const dSun = sunVisible ? Math.hypot((wx - sunX) * 0.55, wy - sunY) : 99;
-                const dMoon = moonVisible ? Math.hypot((wx - moonX) * 0.55, wy - moonY) : 99;
-
-                if (dSun < 2.2) {
-                  r.setCell(x, y, dSun < 1.1 ? 'O' : '@', pal.sun, skyBg);
-                } else if (dMoon < 1.65) {
-                  const mCh = wx < moonX ? '(' : wx > moonX ? ')' : 'O';
-                  r.setCell(x, y, mCh, pal.moon, skyBg);
-                } else {
-                  // Drifting soft clouds in upper sky
-                  const cNoise =
-                    wy < winH * 0.48
-                      ? Noise.value2((wx + cloudShift) * 0.14, wy * 0.32, 303)
-                      : 0;
-                  if (cNoise > 0.68) {
-                    const cCh = cNoise > 0.78 ? '=' : '~';
-                    r.setCell(x, y, cCh, pal.cloud, skyBg);
-                  } else if (ext.isStar && pal.starAmt > 0.05) {
-                    const twinkle = 0.65 + 0.35 * Math.sin(elapsed * 1.7 + wx + wy);
-                    const sCol = Color.lerp(skyBg, pal.star, pal.starAmt * twinkle);
-                    r.setCell(x, y, ext.starCh, sCol, skyBg);
-                  } else {
-                    r.setCell(x, y, ' ', skyBg, skyBg);
-                  }
-                }
-              }
-              continue;
             }
 
-            // Interior rendering with subtle desk lamp warmth at evening/night
-            const bg = pal.wall;
-            let fg = pal.wall;
-
-            switch (cell.zone) {
-              case 'wall': {
-                const warm = cell.lampFactor * pal.lampLight * 0.55;
-                const wallCol = Color.lerp(pal.wall, pal.lampGlow, warm);
-                r.setCell(x, y, cell.ch, pal.wallLit, wallCol);
-                break;
+            if (wy < winH * 0.56) {
+              const cN = Noise.fbm((wx + cloudShift) * 0.08, wy * 0.22, 303);
+              if (cN > 0.60) {
+                const cT = Math.min(1, (cN - 0.60) / 0.32);
+                buf.add(x, y, Color.lerp(pal.cloudDark, pal.cloudLit, cT), 0.72, L_SKY, MAT.CLOUD);
               }
-              case 'floor':
-                r.setCell(x, y, cell.ch, pal.desk, pal.floor);
-                break;
-              case 'frame':
-                r.setCell(x, y, cell.ch, pal.frame, bg);
-                break;
-              case 'bed':
-                r.setCell(x, y, cell.ch, pal.bed, Color.scale(pal.bed, 0.45));
-                break;
-              case 'pillow':
-                r.setCell(x, y, cell.ch, pal.pillow, Color.scale(pal.pillow, 0.45));
-                break;
-              case 'desk':
-                r.setCell(x, y, cell.ch, pal.desk, bg);
-                break;
-              case 'monitor':
-                r.setCell(x, y, cell.ch, pal.frame, pal.monitor);
-                break;
-              case 'screen':
-                r.setCell(x, y, cell.ch, pal.screen, pal.monitor);
-                break;
-              case 'lampBulb':
-                fg = pal.lampLight > 0.2 ? pal.lampGlow : pal.frame;
-                r.setCell(x, y, cell.ch, fg, bg);
-                break;
-              case 'plant':
-                r.setCell(x, y, cell.ch, pal.plant, Color.scale(pal.plant, 0.25));
-                break;
-              case 'pot':
-                r.setCell(x, y, cell.ch, pal.pot, Color.scale(pal.pot, 0.25));
-                break;
-              case 'bookA':
-                r.setCell(x, y, cell.ch, pal.bookA, bg);
-                break;
-              case 'bookB':
-                r.setCell(x, y, cell.ch, pal.bookB, bg);
-                break;
-              case 'bookC':
-                r.setCell(x, y, cell.ch, pal.bookC, bg);
-                break;
-              default:
-                r.setCell(x, y, ' ', pal.wall, bg);
+            }
+
+            if (pal.starAmt > 0.08 && Noise.hash2(wx, wy, 777) > 0.986) {
+              const tw = 0.6 + 0.4 * Math.sin(elapsed * 1.7 + wx + wy);
+              buf.add(x, y, pal.star, pal.starAmt * tw, L_SKY, MAT.GLOW);
             }
           }
         }
+
+        buf.renderTo(r, { ditherStrength: 10, glyphContrast: 0.16 });
       }
     });
 

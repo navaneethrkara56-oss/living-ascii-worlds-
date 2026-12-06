@@ -1,126 +1,173 @@
 /**
  * Living ASCII Worlds — Scene Two: The Waterfall
- * Fixed natural landscape with a continuously flowing waterfall, cliffs,
- * trees, foreground lake, mist, and a smooth 4-season cycle (~270s).
+ * RGB-first pixelated & dithered natural landscape with distant mountains,
+ * rocky cliffs, multi-stream waterfall, gnarled foreground tree, boulders,
+ * reflective lake, and a continuous Spring -> Summer -> Autumn -> Winter cycle (~270s).
  */
 (function (global) {
   'use strict';
 
-  const { Color, Noise, AsciiRenderer } = global.LivingASCII;
+  const { Color, Noise, MAT, RgbBuffer, AsciiRenderer } = global.LivingASCII;
 
-  const CYCLE_SECONDS = 270; // 4.5 minutes
+  const CYCLE_SECONDS = 270;
 
-  // 0: SPRING, 1: SUMMER, 2: AUTUMN, 3: WINTER
+  const L_SKY = 0;
+  const L_MTN = 1;
+  const L_CLIFF = 2;
+  const L_WATER = 3;
+  const L_LAKE = 4;
+  const L_FORE = 5;
+
   const SEASONS = [
-    // SPRING
+    // 0: SPRING — fresh greens, pink cherry blossoms, bright turquoise-blue water
     {
-      skyTop: Color.hex('#5f85a6'),
-      skyBot: Color.hex('#a8c4d4'),
-      cloud: Color.hex('#e3edf2'),
-      mountain: Color.hex('#4e6478'),
-      cliff: Color.hex('#4d5254'),
-      cliffLit: Color.hex('#6c7370'),
-      trunk: Color.hex('#4f3f36'),
-      foliageA: Color.hex('#548759'),
-      foliageB: Color.hex('#73a668'),
-      blossom: Color.hex('#d4909f'),
-      pine: Color.hex('#365e44'),
-      grass: Color.hex('#5d8c54'),
-      water: Color.hex('#3f7b96'),
-      waterDeep: Color.hex('#27546b'),
-      foam: Color.hex('#cbe3eb'),
-      mist: Color.hex('#b8d4de'),
-      ice: Color.hex('#9cb8c9'),
-      particle: Color.hex('#deb0ba'),
+      skyTop: Color.hex('#547ea8'),
+      skyBot: Color.hex('#b8d6e6'),
+      cloudDark: Color.hex('#ccdee8'),
+      cloudLit: Color.hex('#f5fafc'),
+      mtnDark: Color.hex('#496380'),
+      mtnLit: Color.hex('#829cb5'),
+      cliffDark: Color.hex('#32373d'),
+      cliffMid: Color.hex('#575d61'),
+      cliffLit: Color.hex('#858a87'),
+      mossDark: Color.hex('#365e38'),
+      mossLit: Color.hex('#73ab5e'),
+      trunkDark: Color.hex('#3b281e'),
+      trunkLit: Color.hex('#78533d'),
+      foliageDark: Color.hex('#28572f'),
+      foliageMid: Color.hex('#52944d'),
+      foliageLit: Color.hex('#8cc76b'),
+      heroDark: Color.hex('#a8596d'),
+      heroMid: Color.hex('#de8599'),
+      heroLit: Color.hex('#f7c1cd'),
+      pineDark: Color.hex('#1d422a'),
+      pineLit: Color.hex('#437d4e'),
+      flower: Color.hex('#f7bdd0'),
+      waterDark: Color.hex('#1d526b'),
+      waterMid: Color.hex('#3b8ea8'),
+      waterLit: Color.hex('#78c5d9'),
+      foam: Color.hex('#ebf7fc'),
+      mist: Color.hex('#cfe8f2'),
+      ice: Color.hex('#a8cadb'),
+      particle: Color.hex('#f7c3d0'),
       snowAmt: 0.0,
-      blossomAmt: 1.0,
       iceAmt: 0.0,
-      particleRate: 0.45,
-      particleSpeed: 1.2
+      particleRate: 0.48,
+      particleSpeed: 1.15
     },
-    // SUMMER
+    // 1: SUMMER — lush deep forest greens, vibrant turquoise water, warm sunlight
     {
-      skyTop: Color.hex('#3f73a3'),
-      skyBot: Color.hex('#8ebad4'),
-      cloud: Color.hex('#eef4f7'),
-      mountain: Color.hex('#3e5a6e'),
-      cliff: Color.hex('#484d4a'),
-      cliffLit: Color.hex('#696e66'),
-      trunk: Color.hex('#4a382e'),
-      foliageA: Color.hex('#2f6b3e'),
-      foliageB: Color.hex('#4c8f4f'),
-      blossom: Color.hex('#5fa358'),
-      pine: Color.hex('#224d34'),
-      grass: Color.hex('#447d43'),
-      water: Color.hex('#2b7d8c'),
-      waterDeep: Color.hex('#1a5263'),
-      foam: Color.hex('#d6eef2'),
-      mist: Color.hex('#bddde3'),
-      ice: Color.hex('#bddde3'),
-      particle: Color.hex('#d4cf8a'),
+      skyTop: Color.hex('#3a6fa6'),
+      skyBot: Color.hex('#99c7de'),
+      cloudDark: Color.hex('#bfd4e3'),
+      cloudLit: Color.hex('#f5fafc'),
+      mtnDark: Color.hex('#3a5973'),
+      mtnLit: Color.hex('#668aa6'),
+      cliffDark: Color.hex('#303632'),
+      cliffMid: Color.hex('#525951'),
+      cliffLit: Color.hex('#7d8574'),
+      mossDark: Color.hex('#26592b'),
+      mossLit: Color.hex('#5ca34e'),
+      trunkDark: Color.hex('#36251c'),
+      trunkLit: Color.hex('#6e4c36'),
+      foliageDark: Color.hex('#1b4722'),
+      foliageMid: Color.hex('#36783d'),
+      foliageLit: Color.hex('#6eb55a'),
+      heroDark: Color.hex('#214f28'),
+      heroMid: Color.hex('#3e8544'),
+      heroLit: Color.hex('#7bc261'),
+      pineDark: Color.hex('#153821'),
+      pineLit: Color.hex('#336b40'),
+      flower: Color.hex('#ede28c'),
+      waterDark: Color.hex('#144d5e'),
+      waterMid: Color.hex('#298c9e'),
+      waterLit: Color.hex('#63c9d1'),
+      foam: Color.hex('#ebfafc'),
+      mist: Color.hex('#c9eaef'),
+      ice: Color.hex('#c9eaef'),
+      particle: Color.hex('#ede89d'),
       snowAmt: 0.0,
-      blossomAmt: 0.0,
       iceAmt: 0.0,
-      particleRate: 0.15,
-      particleSpeed: 0.8
+      particleRate: 0.16,
+      particleSpeed: 0.75
     },
-    // AUTUMN
+    // 2: AUTUMN — rich amber, burnt orange, crimson foliage, golden light
     {
-      skyTop: Color.hex('#54657a'),
-      skyBot: Color.hex('#bfa082'),
-      cloud: Color.hex('#dec9b4'),
-      mountain: Color.hex('#52515c'),
-      cliff: Color.hex('#4f4742'),
-      cliffLit: Color.hex('#73655a'),
-      trunk: Color.hex('#453229'),
-      foliageA: Color.hex('#b55f33'),
-      foliageB: Color.hex('#cf8c3c'),
-      blossom: Color.hex('#9e3b2e'),
-      pine: Color.hex('#344d38'),
-      grass: Color.hex('#826a3f'),
-      water: Color.hex('#386375'),
-      waterDeep: Color.hex('#234252'),
-      foam: Color.hex('#c7d6db'),
-      mist: Color.hex('#b0c0c7'),
-      ice: Color.hex('#b0c0c7'),
-      particle: Color.hex('#cc753b'),
+      skyTop: Color.hex('#4a5d7a'),
+      skyBot: Color.hex('#d4ac85'),
+      cloudDark: Color.hex('#ba957d'),
+      cloudLit: Color.hex('#f0d8c0'),
+      mtnDark: Color.hex('#4a4657'),
+      mtnLit: Color.hex('#786f7a'),
+      cliffDark: Color.hex('#362c28'),
+      cliffMid: Color.hex('#5c4e46'),
+      cliffLit: Color.hex('#8a7464'),
+      mossDark: Color.hex('#4f4a28'),
+      mossLit: Color.hex('#8f7c3d'),
+      trunkDark: Color.hex('#36231b'),
+      trunkLit: Color.hex('#6b4834'),
+      foliageDark: Color.hex('#5e2518'),
+      foliageMid: Color.hex('#bf5a28'),
+      foliageLit: Color.hex('#eb9f3b'),
+      heroDark: Color.hex('#75221b'),
+      heroMid: Color.hex('#c9462c'),
+      heroLit: Color.hex('#f08b3c'),
+      pineDark: Color.hex('#203624'),
+      pineLit: Color.hex('#3d5e3f'),
+      flower: Color.hex('#d9873b'),
+      waterDark: Color.hex('#1b3c4d'),
+      waterMid: Color.hex('#3b6f85'),
+      waterLit: Color.hex('#6fa4b3'),
+      foam: Color.hex('#ddeaf0'),
+      mist: Color.hex('#c1d2d9'),
+      ice: Color.hex('#c1d2d9'),
+      particle: Color.hex('#e6843c'),
       snowAmt: 0.0,
-      blossomAmt: 0.3,
       iceAmt: 0.0,
       particleRate: 0.65,
-      particleSpeed: 1.4
+      particleSpeed: 1.35
     },
-    // WINTER
+    // 3: WINTER — snow-covered surroundings, pale blue & grey, icy waterfall rim
     {
-      skyTop: Color.hex('#4b5d73'),
-      skyBot: Color.hex('#93a4b5'),
-      cloud: Color.hex('#cfd9e3'),
-      mountain: Color.hex('#6d7c8c'),
-      cliff: Color.hex('#49535e'),
-      cliffLit: Color.hex('#9eb0bf'),
-      trunk: Color.hex('#3b3738'),
-      foliageA: Color.hex('#7e8d99'),
-      foliageB: Color.hex('#b8c7d4'),
-      blossom: Color.hex('#cbd8e3'),
-      pine: Color.hex('#344c54'),
-      grass: Color.hex('#9fb0bf'),
-      water: Color.hex('#3a6178'),
-      waterDeep: Color.hex('#223f52'),
-      foam: Color.hex('#dbe8f0'),
-      mist: Color.hex('#c3d4e0'),
-      ice: Color.hex('#b7d5e8'),
-      particle: Color.hex('#dde8f0'),
+      skyTop: Color.hex('#495c73'),
+      skyBot: Color.hex('#a1b3c4'),
+      cloudDark: Color.hex('#aab9c7'),
+      cloudLit: Color.hex('#e1eaf2'),
+      mtnDark: Color.hex('#57687a'),
+      mtnLit: Color.hex('#91a3b5'),
+      cliffDark: Color.hex('#333d47'),
+      cliffMid: Color.hex('#5b6878'),
+      cliffLit: Color.hex('#bdd0e0'),
+      mossDark: Color.hex('#5e6e7d'),
+      mossLit: Color.hex('#cde0f0'),
+      trunkDark: Color.hex('#2e292b'),
+      trunkLit: Color.hex('#544d50'),
+      foliageDark: Color.hex('#4b5966'),
+      foliageMid: Color.hex('#8a9cab'),
+      foliageLit: Color.hex('#dce8f2'),
+      heroDark: Color.hex('#566575'),
+      heroMid: Color.hex('#94a6b8'),
+      heroLit: Color.hex('#e3eef7'),
+      pineDark: Color.hex('#233840'),
+      pineLit: Color.hex('#5e7a87'),
+      flower: Color.hex('#e1edf7'),
+      waterDark: Color.hex('#1b384a'),
+      waterMid: Color.hex('#3e6c87'),
+      waterLit: Color.hex('#70a0ba'),
+      foam: Color.hex('#edf6fc'),
+      mist: Color.hex('#d1e2ed'),
+      ice: Color.hex('#bde0f5'),
+      particle: Color.hex('#eff6fc'),
       snowAmt: 1.0,
-      blossomAmt: 0.0,
       iceAmt: 1.0,
       particleRate: 0.95,
-      particleSpeed: 1.8
+      particleSpeed: 1.75
     }
   ];
 
   function lerpSeason(t) {
     const n = SEASONS.length;
-    const scaled = ((t % 1) + 1) % 1 * n;
+    const scaled = (((t % 1) + 1) % 1) * n;
     const i0 = Math.floor(scaled) % n;
     const i1 = (i0 + 1) % n;
     const frac = scaled - Math.floor(scaled);
@@ -130,7 +177,6 @@
     const b = SEASONS[i1];
     const pal = Color.lerpPalette(a, b, s);
     pal.snowAmt = a.snowAmt + (b.snowAmt - a.snowAmt) * s;
-    pal.blossomAmt = a.blossomAmt + (b.blossomAmt - a.blossomAmt) * s;
     pal.iceAmt = a.iceAmt + (b.iceAmt - a.iceAmt) * s;
     pal.particleRate = a.particleRate + (b.particleRate - a.particleRate) * s;
     pal.particleSpeed = a.particleSpeed + (b.particleSpeed - a.particleSpeed) * s;
@@ -138,294 +184,280 @@
   }
 
   function createWaterfallScene(canvas, options = {}) {
-    let layout = null;
+    let buf = null;
+    let lastQuantT = -1;
+    let geo = null;
 
-    // Pre-allocated particle pool
-    const MAX_PARTICLES = 55;
+    const MAX_PARTICLES = 64;
     const particles = [];
     for (let i = 0; i < MAX_PARTICLES; i++) {
       particles.push({
         u: Noise.hash2(i, 1, 91),
         v: Noise.hash2(i, 2, 91),
         speed: 0.04 + Noise.hash2(i, 3, 91) * 0.05,
-        phase: Noise.hash2(i, 4, 91) * Math.PI * 2,
-        ch: i % 3 === 0 ? '*' : i % 3 === 1 ? ',' : '.'
+        phase: Noise.hash2(i, 4, 91) * Math.PI * 2
       });
     }
 
-    function buildLayout(cols, rows) {
-      const cells = new Array(cols * rows);
-      const wfLeft = Math.round(cols * 0.43);
-      const wfRight = Math.round(cols * 0.57);
-      const wfTop = Math.round(rows * 0.25);
-      const lakeTop = Math.round(rows * 0.67);
+    function buildStaticScene(cols, rows, pal) {
+      if (!buf || buf.cols !== cols || buf.rows !== rows) {
+        buf = new RgbBuffer(cols, rows);
+      }
 
-      // Helper for tree stamping
-      const stampTree = (cx, baseY, height, isPine) => {
-        // Trunk
-        const trunkH = Math.max(2, Math.round(height * 0.35));
-        for (let dy = 0; dy < trunkH; dy++) {
-          const y = baseY - dy;
-          if (y >= 0 && y < rows && cx >= 0 && cx < cols) {
-            cells[y * cols + cx] = { type: 'trunk', ch: '|', isTop: false };
-          }
-        }
-        // Canopy
-        const canTop = baseY - height;
-        const canBot = baseY - trunkH + 1;
-        for (let y = canTop; y <= canBot; y++) {
-          if (y < 0 || y >= rows) continue;
-          const frac = (y - canTop) / Math.max(1, canBot - canTop);
-          const halfW = isPine
-            ? Math.max(1, Math.round(frac * height * 0.52))
-            : Math.max(1, Math.round(Math.sin(frac * Math.PI * 0.9 + 0.2) * height * 0.62));
-          for (let x = cx - halfW; x <= cx + halfW; x++) {
-            if (x < 0 || x >= cols) continue;
-            const h = Noise.hash2(x, y, cx * 7 + 13);
-            if (isPine) {
-              const ch = y === canTop ? '^' : (x === cx - halfW ? '/' : x === cx + halfW ? '\\' : h > 0.55 ? '*' : '^');
-              cells[y * cols + x] = { type: 'pine', ch, isTop: y <= canTop + 1 };
-            } else {
-              if (h > 0.16) {
-                const ch = h > 0.78 ? '*' : h > 0.52 ? '&' : h > 0.3 ? '%' : 'o';
-                const isBlossom = h > 0.82;
-                cells[y * cols + x] = {
-                  type: 'foliage',
-                  ch,
-                  isBlossom,
-                  alt: h > 0.5,
-                  isTop: y <= canTop + 1
-                };
-              }
-            }
+      const wl = Math.round(rows * 0.68);
+      const wfCenterU = 0.56;
+      const wfTopY = Math.round(rows * 0.25);
+
+      // Helper: organic foliage cluster
+      const canopy = (cx, cy, rx, ry, seed, layer, isHero = false) => {
+        const cD = isHero ? pal.heroDark : pal.foliageDark;
+        const cM = isHero ? pal.heroMid : pal.foliageMid;
+        const cL = isHero ? pal.heroLit : pal.foliageLit;
+        for (let y = Math.floor(cy - ry - 2); y <= cy + ry + 2; y++) {
+          for (let x = Math.floor(cx - rx - 2); x <= cx + rx + 2; x++) {
+            const dx = (x - cx) / rx;
+            const dy = (y - cy) / ry;
+            const n = Noise.fbm(x * 0.22, y * 0.28, seed);
+            if (Math.hypot(dx, dy) + (n - 0.5) * 0.75 > 1) continue;
+            const light = Math.max(0, Math.min(1, 0.56 - dx * 0.35 - dy * 0.42 + (n - 0.5) * 0.7));
+            const col = Color.mix3(cD, cM, cL, light);
+            buf.put(x, y, col, layer, MAT.FOLIAGE);
           }
         }
       };
 
-      for (let y = 0; y < rows; y++) {
+      // 1. Sky + Distant Mountains + Rugged Cliffs + Multi-stream Waterfall Channel
+      const wfMask = new Uint8Array(cols * rows);
+      for (let y = 0; y < wl; y++) {
         const v = y / rows;
+        const skyT = Math.min(1, v / 0.28);
+        const skyCol = Color.lerp(pal.skyTop, pal.skyBot, skyT);
         for (let x = 0; x < cols; x++) {
           const u = x / cols;
-          const idx = y * cols + x;
+          const mtnH = 0.19 - 0.055 * Math.sin(u * 4.5 + 0.3) - 0.03 * Noise.fbm(u * 9, 1, 17);
+          const cliffH = 0.24 + 0.04 * Math.sin(u * 6.2 + 0.8) + (Noise.fbm(u * 8, 2, 44) - 0.5) * 0.06;
 
-          // Mountain silhouette
-          const mtnH =
-            0.19 -
-            0.06 * Math.sin(u * 4.5 + 0.4) -
-            0.03 * Math.cos(u * 11.2);
-          // Cliff rim profile (drops at waterfall channel)
-          const inChannel = x >= wfLeft && x <= wfRight;
-          const cliffRim = inChannel
-            ? 0.26
-            : 0.24 + 0.04 * Math.sin(u * 6.5) + 0.02 * Noise.value2(u * 10, 1, 7);
+          // Multi-stream waterfall geometry (split by rock outcrop)
+          const wobble = (Noise.fbm(u * 8, v * 10, 77) - 0.5) * 0.03;
+          const wfHalf = 0.115 + (v > 0.42 ? 0.025 : 0) + wobble;
+          const distWf = Math.abs(u - wfCenterU);
+          const inWfBounds = distWf <= wfHalf && y >= wfTopY;
+          // Central rock pillar dividing left & right streams down to the lake
+          const islandW = 0.024 * Math.sin(Math.min(1, (v - 0.27) / 0.42) * Math.PI * 0.85) + (Noise.fbm(u * 14, v * 12, 99) - 0.5) * 0.014;
+          const rockIsland =
+            Math.abs(u - (wfCenterU + 0.012)) < Math.max(0.01, islandW) &&
+            v > 0.29 &&
+            v < 0.69;
 
-          if (v >= 0.67) {
-            // Lake & foreground shore boulders
-            const shoreL = u < 0.24 && v < 0.74 - u * 0.22;
-            const shoreR = u > 0.76 && v < 0.74 - (1 - u) * 0.22;
-            if (shoreL || shoreR) {
-              const h = Noise.hash2(x, y, 21);
-              cells[idx] = {
-                type: h > 0.68 ? 'grass' : 'cliff',
-                ch: h > 0.68 ? '"' : (h > 0.35 ? '#' : '%'),
-                isTop: y === Math.round(rows * 0.67)
-              };
+          if (inWfBounds && !rockIsland) {
+            wfMask[y * cols + x] = distWf > wfHalf - 0.016 ? 2 : 1; // 2 = edge, 1 = stream
+            buf.put(x, y, pal.waterMid, L_WATER, MAT.WATER);
+          } else if (v >= cliffH) {
+            const rockN = Noise.fbm(x * 0.12, y * 0.20, 51);
+            const strata = 0.5 + 0.5 * Math.sin(y * 0.5 + rockN * 4.2);
+            const isRim = Math.abs(v - cliffH) < 0.035;
+            const isMoss = isRim || rockN > 0.65;
+            if (isMoss) {
+              buf.put(x, y, Color.lerp(pal.mossDark, pal.mossLit, rockN), L_CLIFF, MAT.FOLIAGE);
             } else {
-              cells[idx] = { type: 'lake', ch: '~' };
+              const t = Math.max(0, Math.min(1, strata * 0.5 + rockN * 0.5));
+              buf.put(x, y, Color.mix3(pal.cliffDark, pal.cliffMid, pal.cliffLit, t), L_CLIFF, MAT.ROCK);
             }
-          } else if (inChannel && y >= wfTop) {
-            const isEdge = x <= wfLeft + 1 || x >= wfRight - 1;
-            cells[idx] = { type: 'waterfall', isEdge, wx: x - wfLeft, wy: y - wfTop };
-          } else if (v >= cliffRim) {
-            // Cliff rock faces flanking waterfall
-            const distEdge = inChannel ? 0 : Math.min(Math.abs(x - wfLeft), Math.abs(x - wfRight));
-            const h = Noise.hash2(x, y, 44);
-            const strata = (y + Math.floor(Noise.value2(x * 0.15, y * 0.3, 8) * 3)) % 4 === 0;
-            const ch = strata ? '=' : h > 0.65 ? '#' : h > 0.35 ? '%' : ':';
-            const isRim = Math.abs(v - cliffRim) < 0.025;
-            cells[idx] = {
-              type: isRim && h > 0.4 ? 'grass' : 'cliff',
-              ch: isRim && h > 0.4 ? ',' : ch,
-              isTop: isRim || distEdge <= 2
-            };
           } else if (v >= mtnH) {
-            const ch = Noise.hash2(x, y, 17) > 0.6 ? '^' : ':';
-            cells[idx] = { type: 'mountain', ch };
+            const mN = Noise.fbm(x * 0.07, y * 0.18, 17);
+            buf.put(x, y, Color.lerp(pal.mtnDark, pal.mtnLit, mN), L_MTN, MAT.ROCK);
           } else {
-            cells[idx] = { type: 'sky', ch: ' ' };
+            buf.put(x, y, skyCol, L_SKY, MAT.SKY);
           }
         }
       }
 
-      // Feeding upper river leading to waterfall lip
-      for (let y = Math.round(rows * 0.21); y <= wfTop; y++) {
-        const half = Math.max(2, Math.round((wfRight - wfLeft) * 0.42));
-        const mid = Math.round((wfLeft + wfRight) * 0.5);
-        for (let x = mid - half; x <= mid + half; x++) {
-          if (x >= 0 && x < cols && y >= 0 && y < rows) {
-            cells[y * cols + x] = { type: 'river', ch: '~' };
-          }
-        }
-      }
-
-      // Stamp trees on left and right slopes
-      const treeSpecs = [
-        { u: 0.07, v: 0.34, h: 0.22, pine: true },
-        { u: 0.16, v: 0.32, h: 0.20, pine: false },
-        { u: 0.26, v: 0.30, h: 0.18, pine: true },
-        { u: 0.35, v: 0.33, h: 0.16, pine: false },
-        { u: 0.11, v: 0.56, h: 0.20, pine: false },
-        { u: 0.65, v: 0.33, h: 0.16, pine: false },
-        { u: 0.74, v: 0.29, h: 0.19, pine: true },
-        { u: 0.84, v: 0.32, h: 0.21, pine: false },
-        { u: 0.93, v: 0.35, h: 0.22, pine: true },
-        { u: 0.89, v: 0.57, h: 0.19, pine: false }
+      // 2. Background ridge trees & mid-ground trees on right/left cliffs
+      const midTrees = [
+        [0.24, 0.25, 11, 7, 101],
+        [0.34, 0.26, 9, 6, 102],
+        [0.74, 0.25, 12, 7, 103],
+        [0.85, 0.27, 14, 8, 104],
+        [0.95, 0.30, 13, 8, 105],
+        [0.88, 0.52, 16, 9, 106]
       ];
-      for (let i = 0; i < treeSpecs.length; i++) {
-        const t = treeSpecs[i];
-        stampTree(
-          Math.round(cols * t.u),
-          Math.round(rows * t.v),
-          Math.max(5, Math.round(rows * t.h)),
-          t.pine
-        );
+      for (const [tu, tv, rx, ry, s] of midTrees) {
+        canopy(cols * tu, rows * tv, rx, ry, s, L_CLIFF, false);
       }
 
-      layout = { cols, rows, wfLeft, wfRight, wfTop, lakeTop, cells };
+      // 3. Reflective Lake (mirrors scene above + teal water tint)
+      for (let y = wl; y < rows; y++) {
+        const k = (y - wl) / Math.max(1, rows - wl);
+        for (let x = 0; x < cols; x++) {
+          const sy = Math.max(0, Math.round(wl - 1 - (y - wl) * 1.1));
+          const sp = (sy * cols + x) * 3;
+          const refl = Color.rgb(buf.staticRgb[sp], buf.staticRgb[sp + 1], buf.staticRgb[sp + 2]);
+          const baseW = Color.lerp(pal.waterMid, pal.waterDark, k * 0.75);
+          const col = Color.lerp(refl, baseW, 0.55 + k * 0.25);
+          buf.put(x, y, col, L_LAKE, MAT.WATER);
+        }
+      }
+
+      // 4. Foreground Left & Right Boulders, Moss, and Wildflowers
+      const drawBoulder = (bx, by, rx, ry, seed) => {
+        for (let y = Math.floor(by - ry - 1); y <= by + ry + 1; y++) {
+          for (let x = Math.floor(bx - rx - 1); x <= bx + rx + 1; x++) {
+            const dx = (x - bx) / rx;
+            const dy = (y - by) / ry;
+            const n = Noise.fbm(x * 0.18, y * 0.26, seed);
+            if (Math.hypot(dx, dy) + (n - 0.5) * 0.55 > 1) continue;
+            const light = Math.max(0, Math.min(1, 0.62 - dx * 0.35 - dy * 0.45 + (n - 0.5) * 0.4));
+            if (dy < -0.35 && n > 0.52) {
+              buf.put(x, y, Color.lerp(pal.mossDark, pal.mossLit, light), L_FORE, MAT.FOLIAGE);
+            } else {
+              buf.put(x, y, Color.mix3(pal.cliffDark, pal.cliffMid, pal.cliffLit, light), L_FORE, MAT.ROCK);
+            }
+          }
+        }
+      };
+      // Left bank & boulders
+      drawBoulder(cols * 0.08, rows * 0.76, cols * 0.14, rows * 0.18, 201);
+      drawBoulder(cols * 0.24, rows * 0.79, cols * 0.09, rows * 0.11, 202);
+      drawBoulder(cols * 0.36, rows * 0.87, cols * 0.07, rows * 0.09, 203);
+      // Right bank & boulders
+      drawBoulder(cols * 0.92, rows * 0.76, cols * 0.13, rows * 0.17, 204);
+      drawBoulder(cols * 0.78, rows * 0.81, cols * 0.08, rows * 0.10, 205);
+
+      // Foreground wildflowers along mossy banks
+      for (let i = 0; i < 42; i++) {
+        const fx = Math.round(cols * (i < 24 ? 0.02 + Noise.hash2(i, 1, 301) * 0.34 : 0.72 + Noise.hash2(i, 2, 301) * 0.26));
+        const fy = Math.round(rows * (0.66 + Noise.hash2(i, 3, 301) * 0.24));
+        if (fx >= 0 && fx < cols && fy >= 0 && fy < rows && buf.staticLayer[fy * cols + fx] === L_FORE) {
+          buf.put(fx, fy, pal.flower, L_FORE, MAT.FOLIAGE);
+        }
+      }
+
+      // 5. Gnarled Hero Tree framing the left foreground (like reference)
+      const trunkPts = [
+        [cols * 0.12, rows * 0.72, cols * 0.14, rows * 0.36, 4.2],
+        [cols * 0.14, rows * 0.44, cols * 0.26, rows * 0.22, 2.5],
+        [cols * 0.14, rows * 0.40, cols * 0.04, rows * 0.20, 2.4],
+        [cols * 0.18, rows * 0.36, cols * 0.33, rows * 0.28, 1.8]
+      ];
+      for (const [x0, y0, x1, y1, rad] of trunkPts) {
+        for (let k = 0; k <= 1; k += 0.02) {
+          const cx = x0 + (x1 - x0) * k;
+          const cy = y0 + (y1 - y0) * k;
+          const rNow = rad * (1 - k * 0.45);
+          for (let dy = -Math.ceil(rNow); dy <= Math.ceil(rNow); dy++) {
+            for (let dx = -Math.ceil(rNow); dx <= Math.ceil(rNow); dx++) {
+              if (Math.hypot(dx, dy) <= rNow) {
+                const col = dx < 0 ? pal.trunkLit : pal.trunkDark;
+                buf.put(cx + dx, cy + dy, col, L_FORE, MAT.WOOD);
+              }
+            }
+          }
+        }
+      }
+      // Hero tree broad organic canopy clusters
+      canopy(cols * 0.08, rows * 0.18, cols * 0.12, rows * 0.12, 401, L_FORE, true);
+      canopy(cols * 0.22, rows * 0.20, cols * 0.13, rows * 0.13, 402, L_FORE, true);
+      canopy(cols * 0.33, rows * 0.26, cols * 0.09, rows * 0.09, 403, L_FORE, true);
+
+      // Right-side framing tree
+      canopy(cols * 0.92, rows * 0.26, cols * 0.11, rows * 0.13, 404, L_FORE, false);
+
+      geo = { wl, wfCenterU, wfTopY, wfMask };
     }
 
     const renderer = new AsciiRenderer(canvas, {
-      targetCols: options.targetCols ?? 136,
-      minCols: options.minCols ?? 60,
-      maxCols: options.maxCols ?? 150,
+      targetCols: options.targetCols ?? 200,
+      minCols: options.minCols ?? 84,
+      maxCols: options.maxCols ?? 240,
       fps: options.fps ?? 15,
-      bgColor: Color.hex('#141c24'),
-      onResize: buildLayout,
+      bgColor: Color.hex('#141c26'),
+      onResize(cols, rows) {
+        lastQuantT = -1;
+        const cycleT = ((options.timeOffset || 0) % CYCLE_SECONDS) / CYCLE_SECONDS;
+        buildStaticScene(cols, rows, lerpSeason(cycleT));
+      },
       onRender(r, dt, elapsed) {
-        if (!layout) return;
-        const { cols, rows, wfLeft, wfRight, wfTop, lakeTop, cells } = layout;
-
+        if (!buf || !geo) return;
         const cycleT = ((elapsed + (options.timeOffset || 0)) % CYCLE_SECONDS) / CYCLE_SECONDS;
+        const quantT = Math.floor(cycleT * 120);
         const pal = lerpSeason(cycleT);
+        if (quantT !== lastQuantT) {
+          lastQuantT = quantT;
+          buildStaticScene(r.cols, r.rows, pal);
+        }
+
+        buf.beginFrame();
+        const { wl, wfCenterU, wfTopY, wfMask } = geo;
+        const cols = r.cols;
+        const rows = r.rows;
         const cloudShift = elapsed * 0.45;
-        const wfMid = (wfLeft + wfRight) * 0.5;
-        const wfHalf = (wfRight - wfLeft) * 0.5;
 
-        // First pass: base landscape + animated water & mist
-        for (let y = 0; y < rows; y++) {
-          const v = y / rows;
+        // 1. Drifting clouds in sky
+        for (let y = 0; y < Math.round(rows * 0.28); y++) {
           for (let x = 0; x < cols; x++) {
-            const cell = cells[y * cols + x];
+            if (buf.layer[y * cols + x] !== L_SKY) continue;
+            const cN = Noise.fbm((x + cloudShift) * 0.08, y * 0.22, 512);
+            if (cN > 0.60) {
+              const cT = Math.min(1, (cN - 0.60) / 0.34);
+              buf.add(x, y, Color.lerp(pal.cloudDark, pal.cloudLit, cT), 0.78, L_SKY, MAT.CLOUD);
+            }
+          }
+        }
 
-            switch (cell.type) {
-              case 'sky': {
-                const skyT = Math.min(1, v / 0.25);
-                const bg = Color.lerp(pal.skyTop, pal.skyBot, skyT);
-                const cN = Noise.value2((x + cloudShift) * 0.11, y * 0.35, 512);
-                if (cN > 0.67) {
-                  r.setCell(x, y, cN > 0.78 ? '=' : '~', pal.cloud, bg);
-                } else {
-                  r.setCell(x, y, ' ', bg, bg);
-                }
-                break;
+        // 2. Animated multi-stream waterfall + winter ice edges
+        for (let y = wfTopY; y < wl; y++) {
+          for (let x = 0; x < cols; x++) {
+            const m = wfMask[y * cols + x];
+            if (!m) continue;
+            if (m === 2 && pal.iceAmt > 0.25) {
+              buf.add(x, y, Color.lerp(pal.foam, pal.ice, pal.iceAmt), 0.95, L_WATER, MAT.ROCK);
+            } else {
+              const stream = 0.5 + 0.5 * Math.sin(y * 0.7 - elapsed * 8.0 + x * 1.3);
+              const foam = Noise.fbm(x * 0.35, y * 0.22 - elapsed * 4.5, 88);
+              const isLip = y <= wfTopY + 2;
+              const t = isLip ? 0.95 : Math.max(0.1, Math.min(1, stream * 0.42 + foam * 0.68));
+              buf.add(x, y, Color.lerp(pal.waterMid, pal.foam, t), 1, L_WATER, t > 0.65 ? MAT.FOAM : MAT.WATER);
+            }
+          }
+        }
+
+        // 3. Plunge pool billowing mist + shimmering lake ripples
+        const wfMidX = cols * wfCenterU;
+        const wfHalfX = cols * 0.13;
+        for (let y = wl - 2; y < rows; y++) {
+          const dy = y - wl;
+          for (let x = 0; x < cols; x++) {
+            if (buf.layer[y * cols + x] > L_LAKE) continue;
+            const distWf = Math.abs(x - wfMidX);
+            if (dy >= -2 && dy < 5 && distWf < wfHalfX * 1.45) {
+              const mistN = Noise.fbm(x * 0.20 + elapsed * 0.55, y * 0.36 - elapsed * 0.75, 202);
+              if (mistN > 0.48 + Math.max(0, dy) * 0.08) {
+                buf.add(x, y, pal.mist, Math.min(0.9, (mistN - 0.48) * 2.1), L_LAKE, MAT.FOAM);
+                continue;
               }
-              case 'mountain':
-                r.setCell(x, y, cell.ch, Color.lerp(pal.mountain, pal.foam, pal.snowAmt * 0.45), pal.skyBot);
-                break;
-              case 'cliff': {
-                const isSnow = cell.isTop && pal.snowAmt > 0.15;
-                const fg = isSnow ? Color.lerp(pal.cliffLit, pal.foam, pal.snowAmt) : pal.cliffLit;
-                const ch = isSnow && pal.snowAmt > 0.5 ? '*' : cell.ch;
-                r.setCell(x, y, ch, fg, pal.cliff);
-                break;
-              }
-              case 'grass': {
-                const fg = Color.lerp(pal.grass, pal.foam, pal.snowAmt * 0.85);
-                const ch = pal.snowAmt > 0.6 ? '.' : cell.ch;
-                r.setCell(x, y, ch, fg, pal.cliff);
-                break;
-              }
-              case 'trunk':
-                r.setCell(x, y, cell.ch, pal.trunk, y > wfTop ? pal.cliff : pal.skyBot);
-                break;
-              case 'pine': {
-                const isSnow = cell.isTop && pal.snowAmt > 0.2;
-                const fg = isSnow ? Color.lerp(pal.pine, pal.foam, pal.snowAmt * 0.9) : pal.pine;
-                r.setCell(x, y, isSnow && pal.snowAmt > 0.55 ? '*' : cell.ch, fg, Color.scale(pal.pine, 0.4));
-                break;
-              }
-              case 'foliage': {
-                let fg = cell.alt ? pal.foliageB : pal.foliageA;
-                if (cell.isBlossom && pal.blossomAmt > 0.05) {
-                  fg = Color.lerp(fg, pal.blossom, pal.blossomAmt);
-                }
-                if (cell.isTop && pal.snowAmt > 0.15) {
-                  fg = Color.lerp(fg, pal.foam, pal.snowAmt * 0.85);
-                }
-                const bg = Color.scale(pal.foliageA, 0.35);
-                r.setCell(x, y, cell.ch, fg, bg);
-                break;
-              }
-              case 'river': {
-                const flow = Math.sin(x * 0.5 - elapsed * 3.0 + y);
-                const ch = flow > 0.4 ? '~' : '-';
-                r.setCell(x, y, ch, pal.foam, pal.water);
-                break;
-              }
-              case 'waterfall': {
-                if (cell.isEdge && pal.iceAmt > 0.25) {
-                  // Ice forms along waterfall edges in winter while center keeps flowing
-                  const iceCh = (x + y) % 2 === 0 ? '#' : '/';
-                  const fg = Color.lerp(pal.foam, pal.ice, pal.iceAmt);
-                  r.setCell(x, y, iceCh, fg, pal.waterDeep);
-                } else {
-                  const speed = 7.5;
-                  const stream = Math.sin(y * 0.7 - elapsed * speed + x * 1.4);
-                  const foamStreak = Noise.value2(x * 0.5, y * 0.35 - elapsed * 4.5, 88);
-                  const ch = foamStreak > 0.66 ? '*' : stream > 0.35 ? '|' : stream > -0.2 ? ':' : ';';
-                  const fg = foamStreak > 0.62 ? pal.foam : Color.lerp(pal.water, pal.foam, 0.45);
-                  r.setCell(x, y, ch, fg, pal.waterDeep);
-                }
-                break;
-              }
-              case 'lake': {
-                const distWf = Math.abs(x - wfMid);
-                const dy = y - lakeTop;
-                // Mist near waterfall base
-                if (dy < 3 && distWf < wfHalf * 1.7) {
-                  const mistN = Noise.value2(x * 0.28 + elapsed * 0.6, y * 0.5 - elapsed * 0.8, 202);
-                  if (mistN > 0.48 + dy * 0.12) {
-                    const mCh = mistN > 0.68 ? '*' : mistN > 0.56 ? '~' : '.';
-                    r.setCell(x, y, mCh, pal.mist, pal.water);
-                    break;
-                  }
-                }
-                // Shimmering reflection under waterfall + gentle horizontal lake waves
-                const isRefl = distWf < wfHalf * 0.9;
-                const wave = Math.sin(x * 0.24 + elapsed * 1.9 + y * 1.3);
-                const ch = isRefl && wave > 0.25 ? '=' : wave > 0.45 ? '~' : wave > -0.1 ? '-' : ':';
-                const fg = isRefl && wave > 0.3 ? pal.foam : Color.lerp(pal.water, pal.foam, 0.25);
-                r.setCell(x, y, ch, fg, pal.waterDeep);
-                break;
+            }
+            if (y >= wl) {
+              const refl = Math.max(0, 1 - distWf / (wfHalfX * 1.25));
+              const ripN = Noise.fbm(x * 0.14 - elapsed * 0.35, y * 0.38, 13);
+              const wave = 0.5 + 0.5 * Math.sin(x * 0.10 + elapsed * 1.6 + y * 2.2 + ripN * 2.5);
+              if (wave > 0.64) {
+                const c = Color.lerp(pal.waterLit, pal.foam, refl * 0.85);
+                buf.add(x, y, c, 0.55 * (0.4 + refl * 0.6), L_LAKE, MAT.WATER);
               }
             }
           }
         }
 
-        // Second pass: seasonal falling particles (petals, autumn leaves, winter snow)
+        // 4. Seasonal falling petals, leaves, or snow
         const activeCount = Math.round(MAX_PARTICLES * pal.particleRate);
         for (let i = 0; i < activeCount; i++) {
           const p = particles[i];
-          const pyNorm = (p.v + elapsed * p.speed * pal.particleSpeed * 0.14) % 0.92;
-          const pxNorm = (p.u + Math.sin(elapsed * 0.9 + p.phase) * 0.025 + 1) % 1;
-          const px = Math.floor(pxNorm * cols);
-          const py = Math.floor(pyNorm * rows);
-          if (px >= 0 && px < cols && py >= 0 && py < rows) {
-            const idx = py * cols + px;
-            const bg = r.currBg[idx];
-            r.setCell(px, py, p.ch, pal.particle, bg);
-          }
+          const py = ((p.v + elapsed * p.speed * pal.particleSpeed * 0.14) % 0.92) * rows;
+          const px = ((p.u + Math.sin(elapsed * 0.9 + p.phase) * 0.025 + 1) % 1) * cols;
+          buf.add(px, py, pal.particle, 0.92, L_FORE, MAT.GLOW);
         }
+
+        buf.renderTo(r, { ditherStrength: 12, glyphContrast: 0.18 });
       }
     });
 
