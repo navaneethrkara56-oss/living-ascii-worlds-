@@ -269,6 +269,19 @@
      * pixelated cells on the renderer, optionally quantizing to a palette.
      */
     renderTo(renderer, options = {}) {
+      if (
+        options.halftone !== false &&
+        global.LivingASCII.Appearance &&
+        global.LivingASCII.Appearance.createHalftoneProcessor
+      ) {
+        if (!renderer._halftone) {
+          renderer._halftone = global.LivingASCII.Appearance.createHalftoneProcessor();
+        }
+        renderer._halftone.render(this, renderer, options);
+        renderer._handledDirect = true;
+        return;
+      }
+
       const cols = this.cols;
       const rows = this.rows;
       const rgb = this.rgb;
@@ -592,8 +605,11 @@
 
     renderFrame(dt) {
       if (!this.onRender || this.cols === 0 || this.rows === 0) return;
+      this._handledDirect = false;
       this.onRender(this, dt, this.elapsed);
-      this.flush();
+      if (!this._handledDirect) {
+        this.flush();
+      }
     }
 
     start() {

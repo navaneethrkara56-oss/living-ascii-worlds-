@@ -23,7 +23,7 @@ jobs:
 
       - name: Validate static site structure
         run: |
-          for file in index.html scenes/city.html scenes/waterfall.html css/style.css js/renderer.js js/city.js js/waterfall.js js/app.js; do
+          for file in index.html scenes/city.html scenes/waterfall.html css/style.css js/renderer.js js/city.js js/waterfall.js js/app.js js/appearance/toneMapping.js js/appearance/dithering.js js/appearance/palette.js js/appearance/halftone.js; do
             test -f "$file" || { echo "Missing required file: $file"; exit 1; }
           done
           echo "All required static assets present."

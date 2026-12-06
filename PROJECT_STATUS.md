@@ -1,19 +1,23 @@
 # PROJECT STATUS — Living ASCII Worlds
 
 ## Current Milestone
-- **Final Visual Fidelity & Transition Refinement** — Complete (ready for GitHub release; not pushed).
+- **Halftone Appearance Engine** — Complete (ready for review; not pushed to GitHub).
 
 ## Completed Tasks
-- **Edge-Aware Sharpness (`js/renderer.js`)**: Reduced dithering (`0.35x`) on `layer` boundaries in `RgbBuffer.renderTo()` so object silhouettes (skyscrapers, furniture, trees, boulders, waterfall) stay razor-sharp without blurring.
-- **City Window (`js/city.js`)**: Strengthened contrast across Morning (golden-peach sunrise & sunlit floor), Noon (crisp pale-blue daylight & cool neutral interior), Evening (coral-magenta-orange sunset & warm interior reflections), and Night (deep indigo sky, moon halo, bright skyline, and warm desk-lamp/bedside-lamp light pools).
-- **Waterfall (`js/waterfall.js`)**: Strengthened seasonal identities across Spring (cherry blossoms & fresh greens), Summer (deep saturated emerald forest, vivid turquoise water & subtle foliage shimmer), Autumn (crimson/amber foliage & russet ground), and Winter (snow-blanketed canopies/boulders, icy waterfall rim & snowfall).
-- **Verification**: All 8 environmental states, `index.html`, `scenes/city.html`, and `scenes/waterfall.html` verified in headless Chrome (`1280x800`) with zero JS errors.
+- **Rollback Checkpoints**: Preserved `a731120` and `112ec15` in local git history.
+- **Appearance Engine (`js/appearance/`)**:
+  - `toneMapping.js`: Perceptual luminance, gamma (`0.78`), shadow floor (`0.04`), contrast (`1.10`), and saturation (`1.10`).
+  - `dithering.js`: 4×4 Bayer ordered dithering with edge-aware attenuation.
+  - `palette.js`: Tonal step quantization utilities.
+  - `halftone.js`: Canvas 2D circular halftone dot renderer (`ctx.arc`) with luminance-driven dot radius, edge-aware structural preservation, and dirty-cell caching (`~2.3ms` per `200×63` frame).
+- **Mode Comparison**: Evaluated Mode A (Current), Mode B (Halftone), and Mode C (Halftone + Dither) on City Window at `1280×800`; selected **Mode C (Halftone + Dither)** for smoother sky/lamp tonal transitions with crisp structural edges.
+- **Integration & Verification**: Integrated into `js/renderer.js` and linked in `index.html`, `scenes/city.html`, and `scenes/waterfall.html`. Verified all City states (Morning, Evening, Night), all Waterfall seasons (Spring, Summer, Autumn, Winter), desktop & mobile gallery, and zero JS errors.
 
 ## Remaining Tasks
-- [ ] Push `main` to GitHub (`living-ascii-worlds`) and enable GitHub Actions Pages source once approved.
+- [ ] Push `main` to GitHub (`living-ascii-worlds`) once approved by user.
 
 ## Known Bugs
 - None.
 
 ## Latest Test Results
-- All 8 environmental states and all 3 HTML pages verified in headless Chrome with zero JS errors.
+- `200×63` desktop halftone rendering at `~2.3ms`/frame; zero JS errors across `index.html`, `scenes/city.html`, and `scenes/waterfall.html`.
