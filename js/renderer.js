@@ -273,6 +273,7 @@
       const rows = this.rows;
       const rgb = this.rgb;
       const mat = this.mat;
+      const layer = this.layer;
       const ditherStrength = options.ditherStrength ?? 22;
       const glyphContrast = options.glyphContrast ?? 0.24;
       const pal = options.palette || null;
@@ -283,7 +284,12 @@
           const idx = rowOff + x;
           const p = idx * 3;
           const bayer = BAYER_4[((y & 3) << 2) | (x & 3)];
-          const dOff = bayer * ditherStrength;
+          const curL = layer[idx];
+          const isEdge =
+            (x > 0 && layer[idx - 1] !== curL) ||
+            (x + 1 < cols && layer[idx + 1] !== curL) ||
+            (y > 0 && layer[idx - cols] !== curL);
+          const dOff = bayer * (isEdge ? ditherStrength * 0.35 : ditherStrength);
 
           let r = rgb[p] + dOff;
           let g = rgb[p + 1] + dOff;
