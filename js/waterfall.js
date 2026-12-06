@@ -208,18 +208,18 @@
       const wfCenterU = 0.56;
       const wfTopY = Math.round(rows * 0.25);
 
-      // Helper: organic foliage cluster
+      // Helper: organic foliage cluster with directional sunlight & shadow pockets
       const canopy = (cx, cy, rx, ry, seed, layer, isHero = false) => {
-        const cD = isHero ? pal.heroDark : pal.foliageDark;
+        const cD = Color.scale(isHero ? pal.heroDark : pal.foliageDark, 0.85);
         const cM = isHero ? pal.heroMid : pal.foliageMid;
-        const cL = isHero ? pal.heroLit : pal.foliageLit;
+        const cL = Color.lerp(isHero ? pal.heroLit : pal.foliageLit, pal.foam, 0.12);
         for (let y = Math.floor(cy - ry - 2); y <= cy + ry + 2; y++) {
           for (let x = Math.floor(cx - rx - 2); x <= cx + rx + 2; x++) {
             const dx = (x - cx) / rx;
             const dy = (y - cy) / ry;
             const n = Noise.fbm(x * 0.22, y * 0.28, seed);
             if (Math.hypot(dx, dy) + (n - 0.5) * 0.75 > 1) continue;
-            const light = Math.max(0, Math.min(1, 0.56 - dx * 0.35 - dy * 0.42 + (n - 0.5) * 0.7));
+            const light = Math.max(0, Math.min(1, 0.56 - dx * 0.36 - dy * 0.44 + (n - 0.5) * 0.72));
             const col = Color.mix3(cD, cM, cL, light);
             buf.put(x, y, col, layer, MAT.FOLIAGE);
           }
@@ -257,11 +257,16 @@
             const strata = 0.5 + 0.5 * Math.sin(y * 0.5 + rockN * 4.2);
             const isRim = Math.abs(v - cliffH) < 0.035;
             const isMoss = isRim || rockN > 0.65;
+            const nearWater = distWf < wfHalf + 0.028 || rockIsland;
             if (isMoss) {
-              buf.put(x, y, Color.lerp(pal.mossDark, pal.mossLit, rockN), L_CLIFF, MAT.FOLIAGE);
+              let mc = Color.lerp(pal.mossDark, pal.mossLit, rockN);
+              if (nearWater) mc = Color.scale(mc, 0.84);
+              buf.put(x, y, mc, L_CLIFF, MAT.FOLIAGE);
             } else {
               const t = Math.max(0, Math.min(1, strata * 0.5 + rockN * 0.5));
-              buf.put(x, y, Color.mix3(pal.cliffDark, pal.cliffMid, pal.cliffLit, t), L_CLIFF, MAT.ROCK);
+              let rc = Color.mix3(pal.cliffDark, pal.cliffMid, pal.cliffLit, t);
+              if (nearWater) rc = Color.scale(rc, 0.80);
+              buf.put(x, y, rc, L_CLIFF, MAT.ROCK);
             }
           } else if (v >= mtnH) {
             const mN = Noise.fbm(x * 0.07, y * 0.18, 17);
@@ -310,7 +315,9 @@
             if (dy < -0.35 && n > 0.52) {
               buf.put(x, y, Color.lerp(pal.mossDark, pal.mossLit, light), L_FORE, MAT.FOLIAGE);
             } else {
-              buf.put(x, y, Color.mix3(pal.cliffDark, pal.cliffMid, pal.cliffLit, light), L_FORE, MAT.ROCK);
+              // Subtle wet-edge darkening at boulder base near water
+              const baseDark = dy > 0.58 ? 0.78 : 1.0;
+              buf.put(x, y, Color.scale(Color.mix3(pal.cliffDark, pal.cliffMid, pal.cliffLit, light), baseDark), L_FORE, MAT.ROCK);
             }
           }
         }
@@ -347,8 +354,10 @@
           for (let dy = -Math.ceil(rNow); dy <= Math.ceil(rNow); dy++) {
             for (let dx = -Math.ceil(rNow); dx <= Math.ceil(rNow); dx++) {
               if (Math.hypot(dx, dy) <= rNow) {
-                const col = dx < 0 ? pal.trunkLit : pal.trunkDark;
-                buf.put(cx + dx, cy + dy, col, L_FORE, MAT.WOOD);
+                const bx = Math.round(cx + dx), by = Math.round(cy + dy);
+                const bark = Noise.fbm(bx * 0.55, by * 0.16, 33);
+                const tBark = Math.max(0, Math.min(1, (dx < 0 ? 0.72 : 0.22) + (bark - 0.5) * 0.45));
+                buf.put(bx, by, Color.lerp(pal.trunkDark, pal.trunkLit, tBark), L_FORE, MAT.WOOD);
               }
             }
           }

@@ -239,35 +239,43 @@
       const bedLampX = Math.round(cols * 0.05);
       const bedLampY = Math.round(rows * 0.54);
 
-      // 1. Interior walls & floor (skip window opening)
+      // 1. Interior walls & floor with wood-grain variation & baseboard shadow
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
           if (x > winX0 && x < winX1 && y > winY0 && y < winY1) continue;
           if (y >= floorY) {
-            const plank = y === floorY ? 0.8 : (y % 3 === 0 ? 0.25 : 0.55);
-            const distWin = Math.max(0, 1 - Math.abs(x - cols * 0.5) / (cols * 0.45));
-            const col = Color.lerp(pal.floor, pal.floorLit, plank * 0.6 + distWin * 0.4);
+            const grain = Noise.value2(x * 0.22, y * 0.9, 11) * 0.25;
+            const plank = y === floorY ? 0.15 : (y % 3 === 0 ? 0.25 : 0.58 + grain);
+            const distWin = Math.max(0, 1 - Math.abs(x - cols * 0.5) / (cols * 0.44));
+            const sunFloor = distWin * (1 - pal.starAmt * 0.65);
+            const dDeskFloor = Math.max(0, 1 - Math.abs(x - deskLampX) / (cols * 0.22)) * pal.lampLight * 0.35;
+            let col = Color.lerp(pal.floor, pal.floorLit, Math.min(1, plank * 0.55 + sunFloor * 0.45));
+            col = Color.lerp(col, pal.lampGlow, dDeskFloor);
             buf.put(x, y, col, L_ROOM, MAT.WOOD);
           } else {
             const dDesk = Math.hypot((x - deskLampX) * 0.58, y - deskLampY);
             const dBed = Math.hypot((x - bedLampX) * 0.58, y - bedLampY);
             const lampW = Math.max(
-              Math.max(0, 1 - dDesk / (rows * 0.50)),
-              Math.max(0, 1 - dBed / (rows * 0.34)) * 0.75
+              Math.max(0, 1 - dDesk / (rows * 0.52)),
+              Math.max(0, 1 - dBed / (rows * 0.36)) * 0.78
             ) * pal.lampLight;
             const dWin = Math.max(0, Math.min(Math.abs(x - winX0), Math.abs(x - winX1))) / (cols * 0.28);
-            const sunW = Math.max(0, 1 - dWin) * (1 - pal.starAmt) * 0.55;
+            const sunW = Math.max(0, 1 - dWin) * (1 - pal.starAmt) * 0.58;
             let col = Color.lerp(pal.wall, pal.wallLit, sunW);
-            col = Color.lerp(col, pal.lampGlow, lampW * 0.58);
+            col = Color.lerp(col, pal.lampGlow, lampW * 0.62);
             buf.put(x, y, col, L_ROOM, MAT.FABRIC);
           }
         }
       }
 
-      // 2. Framed wall prints (left & right walls)
+      // 2. Framed wall prints (left & right walls) + subtle drop shadow
       const drawFrame = (fx0, fy0, fx1, fy1) => {
-        for (let y = fy0; y <= fy1; y++) {
-          for (let x = fx0; x <= fx1; x++) {
+        for (let y = fy0; y <= fy1 + 1; y++) {
+          for (let x = fx0; x <= fx1 + 1; x++) {
+            if (x > fx1 || y > fy1) {
+              buf.blendStatic(x, y, Color.hex('#08080c'), 0.38, L_ROOM, MAT.FABRIC);
+              continue;
+            }
             const border = x === fx0 || x === fx1 || y === fy0 || y === fy1;
             const col = border ? pal.woodDark : (y < (fy0 + fy1) * 0.55 ? pal.skyMid : pal.bldgNear);
             buf.put(x, y, col, L_ROOM, border ? MAT.WOOD : MAT.SOLID);
@@ -411,9 +419,13 @@
       const dX1 = Math.round(cols * 0.97);
       const dTop = Math.round(rows * 0.69);
       const dBot = Math.round(rows * 0.85);
+      // Desk surface & contact shadow underneath
       for (let x = dX0; x <= dX1; x++) {
-        buf.put(x, dTop, pal.woodLit, L_ROOM, MAT.WOOD);
+        const lampOnDesk = Math.max(0, 1 - Math.abs(x - deskLampX) / (cols * 0.16)) * pal.lampLight * 0.55;
+        const topCol = Color.lerp(pal.woodLit, pal.lampGlow, lampOnDesk);
+        buf.put(x, dTop, topCol, L_ROOM, MAT.WOOD);
         buf.put(x, dTop + 1, pal.woodDark, L_ROOM, MAT.WOOD);
+        buf.blendStatic(x, dTop + 2, Color.hex('#08080c'), 0.42, L_ROOM, MAT.FABRIC);
       }
       for (let y = dTop + 2; y <= dBot; y++) {
         buf.put(dX0 + 1, y, pal.woodDark, L_ROOM, MAT.WOOD);
@@ -502,10 +514,20 @@
                 const floorSeed = Noise.hash2(i, Math.floor(wy / 2), 200);
                 const cellSeed = Noise.hash2(wx, wy, 42 + i);
                 const lit = (floorSeed * 0.42 + cellSeed * 0.58) < pal.winLitAmt;
-                buf.put(x, y, lit ? pal.winLit : pal.winDark, L_NEAR, lit ? MAT.WINDOW : MAT.BUILDING);
+                let litCol = pal.winLit;
+                if (lit && pal.winLitAmt > 0.25) {
+                  // Subtle warm cream / amber / occasional cool TV-blue window variation
+                  litCol = cellSeed > 0.86
+                    ? Color.lerp(pal.winLit, Color.hex('#9ec4e6'), 0.65)
+                    : cellSeed < 0.22
+                    ? Color.lerp(pal.winLit, Color.hex('#fff0c4'), 0.45)
+                    : pal.winLit;
+                }
+                buf.put(x, y, lit ? litCol : pal.winDark, L_NEAR, lit ? MAT.WINDOW : MAT.BUILDING);
               } else {
-                const col = isEdge ? pal.bldgNearLit : pal.bldgNear;
-                buf.put(x, y, col, L_NEAR, MAT.BUILDING);
+                const roofFade = Math.max(0, 1 - (effH - vFromBot) / 0.45);
+                const baseCol = isEdge ? pal.bldgNearLit : Color.lerp(pal.bldgNear, pal.bldgNearLit, roofFade * 0.32);
+                buf.put(x, y, baseCol, L_NEAR, MAT.BUILDING);
               }
               placed = true;
               break;
@@ -619,6 +641,16 @@
             if (pal.starAmt > 0.08 && Noise.hash2(wx, wy, 777) > 0.986) {
               const tw = 0.6 + 0.4 * Math.sin(elapsed * 1.7 + wx + wy);
               buf.add(x, y, pal.star, pal.starAmt * tw, L_SKY, MAT.GLOW);
+            }
+          }
+        }
+
+        // Subtle diagonal glass reflection sheen across upper window panes
+        for (let wy = 2; wy < Math.round(winH * 0.38); wy++) {
+          for (let wx = 2; wx < Math.round(winW * 0.28); wx++) {
+            const diag = Math.abs(wx - wy * 1.4);
+            if (diag < 2.2) {
+              buf.add(winX0 + wx, winY0 + wy, pal.sunGlow, 0.09, L_NEAR);
             }
           }
         }

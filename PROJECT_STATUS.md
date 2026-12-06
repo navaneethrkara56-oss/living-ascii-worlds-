@@ -1,20 +1,19 @@
 # PROJECT STATUS — Living ASCII Worlds
 
 ## Current Milestone
-- **RGB-First Pixelated & Dithered Rendering Transition** — Complete (local changes ready for review; not pushed to GitHub).
+- **Final Artistic Polish & GitHub Release Preparation** — Complete (ready for GitHub release; not pushed).
 
 ## Completed Tasks
-- **Milestone 1 – RGB-First Renderer (`js/renderer.js`)**: Implemented `RgbBuffer` (logical RGB + depth layer + material ID buffers, `put`/`blendStatic`/`beginFrame`/`add` depth-aware overlays), `Palette` (cached 15-bit LUT nearest-colour quantization), and `renderTo` (4×4 Bayer ordered dithering + material-aware halftone glyph texture), while preserving dirty-cell diffing, responsive sizing, and 15 FPS visibility-aware scheduling. Verified with sunset proof of concept.
-- **Milestone 2 – City Window (`js/city.js`)**: Converted to `RgbBuffer` with 5 depth layers (`L_SKY`..`L_ROOM`), detailed bedroom interior (framed art, bookshelf with trailing vine, bedside lamp, pillows, rumpled duvet, tie-back curtains, sill plants, chair, mug, monitor, desk lamp), and layered city skyline across Morning, Noon, Evening, and Night.
-- **Milestone 3 – Waterfall (`js/waterfall.js`)**: Converted to `RgbBuffer` with 6 depth layers (`L_SKY`..`L_FORE`), distant mountains, mossy canyon cliffs, multi-stream waterfall split by a rocky outcrop, gnarled foreground hero tree, shaded boulders, wildflowers, and reflective lake across Spring, Summer, Autumn, and Winter.
-- **Milestone 4 – Animation & Transitions**: Quantized static buffer rebuilds (`120` smooth steps per cycle) paired with per-frame depth-aware dynamic overlays (sun/moon, drifting clouds, twinkling stars, flowing waterfall streams, plunge-pool mist, broken lake ripples, and seasonal petals/leaves/snow).
-- **Milestone 5 – Website & Verification**: Verified `index.html`, `scenes/city.html`, and `scenes/waterfall.html` in headless Chrome (`1280x800` desktop and `520x860` mobile) with zero JS errors.
+- **Baseline Checkpoint**: Committed approved RGB-first pixelated & dithered baseline (`04e3efe`).
+- **City Window Polish (`js/city.js`)**: Added wood-grain floor variation, desk/frame contact shadows, warm desk-lamp illumination across the desk and floor, sky-tinted skyscraper facade shading, varied warm/cream/cool-blue lit windows, and subtle diagonal window-glass sheen.
+- **Waterfall Polish (`js/waterfall.js`)**: Extended the rocky center outcrop naturally to the plunge pool, added wet-rock darkening near the waterfall and boulder bases, vertical bark-ridge shading on the gnarled hero tree, deeper canopy shadow/highlight volume, and broken horizontal lake ripples.
+- **Verification & Release Readiness**: Verified all 8 environmental states, `index.html`, `scenes/city.html`, `scenes/waterfall.html`, zero JS errors, `README.md`, `LICENSE`, and `.github/workflows/pages.yml`.
 
 ## Remaining Tasks
-- [ ] User review & approval before pushing to GitHub (`living-ascii-worlds`).
+- [ ] Push `main` to GitHub (`living-ascii-worlds`) and enable GitHub Actions Pages source once approved.
 
 ## Known Bugs
 - None.
 
 ## Latest Test Results
-- `index.html`, `scenes/city.html`, and `scenes/waterfall.html` verified in headless Chrome: zero JS errors, desktop & mobile responsive layouts confirmed, all 8 environmental states visually verified.
+- `index.html`, `scenes/city.html`, and `scenes/waterfall.html` verified in headless Chrome with zero JS errors; all 8 states visually verified.
