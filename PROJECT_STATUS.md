@@ -1,20 +1,20 @@
 # PROJECT STATUS — Living ASCII Worlds
 
 ## Current Milestone
-- **Complete Animation Engine Rebuild (Hybrid Procedural Pixel-Art + Halftone)** — Complete (committed locally on `main`; not pushed to GitHub).
+- **Visual Quality Refinement Pass (City Window & Waterfall)** — Complete (committed locally on `main`; not pushed to GitHub).
 
 ## Completed Tasks
-- **High-Resolution Rendering Foundation (`js/renderer.js`)**:
-  - Replaced low-res character grid with `SceneEngine` (`480×270` intermediate Canvas 2D compositing, `30 FPS` desktop / `12 FPS` gallery thumbnails, crisp nearest-neighbor presentation, `timeOffset` support, and visibility auto-pause).
-  - Added `Color`, `Noise` (`hash2`, `value2`, `fbm`, seeded `rng`), and `Art` procedural illustration primitives (`createSurface`, `drawWoodPanel`, `drawCloud`, `drawFoliageCluster`, `drawSkyscraper`).
-- **Edge-Preserving Halftone Appearance Engine (`js/appearance/halftone.js`)**:
-  - Implemented `processEngine(eng, overrideOpts)` applying luminance-contrast/saturation grading, 4×4 Bayer ordered dithering, and edge-preserving 4×4 circular halftone dots on `480×270` `ImageData`.
-- **City Window Rebuild (`js/city.js`)**:
-  - Cached 480×270 room shell & furniture surface with transparent window cutout, wood plank floor, woven rug, framed art, bookshelf with books & trailing pothos plant, bed with pillows & knit throw, desk with PC tower, scrolling terminal monitor, coffee mug with rising steam, and articulated desk lamp.
-  - Animated 120s Morning / Noon / Evening / Night cycle with sky gradients, sun/crescent moon arc, twinkling stars & shooting star, parallax clouds, 3-depth city skyline with progressive window lights & night spire beacons, gliding birds, curtain breeze, shifting sunbeam, drifting dust motes, and evening/night lamp cones (`~5.1–6.8ms`/frame).
-- **Waterfall Rebuild (`js/waterfall.js`)**:
-  - Animated 270s Spring / Summer / Autumn / Winter cycle with drifting clouds, bird flock, 2 snow-cappable mountain ridges, FBM-textured rocky cliffs with crevices & moss/snow, multi-stream turbulent waterfall with winter ice columns & hanging icicles, plunge-pool mist, reflective lake with ripples, swaying hero tree & right canopy, mossy/snowy boulders, and 48 seasonal particles (`~13.8–16.5ms`/frame).
-- **Verification**: Visually inspected all 4 City Window time states, City motion (`t=6s`), all 4 Waterfall seasons, plus `index.html` (desktop `1280×800` & mobile `520×860`), `scenes/city.html`, and `scenes/waterfall.html` in headless Chrome.
+- **Organic Geometry & Material Utilities (`js/renderer.js`)**:
+  - Added `Art.drawRoundedRect`, `Art.drawSmoothPoly`, `Art.drawOrganicBlob`, `Art.drawSoftShadow`, `Art.drawCurvedBranch`, upgraded `Art.drawWoodPanel` (wavy grain & wood knots), and upgraded `Art.drawFoliageCluster` (layered organic leaf lobes).
+- **Clean Pixel-Illustration Appearance Pass (`js/appearance/halftone.js`)**:
+  - Replaced uniform coarse dot screening with crisp midtone contrast/saturation grading (`contrast: 1.07`, `sat: 1.08–1.10`) and subtle edge-preserving Bayer micro-dithering (`ditherStrength: 4.0`, `halftoneStrength: 0.0`, `edgeThreshold: 0.06`) so fine wood grain, woven fabric, rock crevices, and water highlights stay sharp.
+- **City Window Refinement (`js/city.js`)**:
+  - Individual floor planks with tone variation, grain, knots, and bevels; fringed woven rug with soft floor shadow; curved pillows, duvet folds, and woven knit throw; rounded monitor bezel, desk accessories, curved pothos vine, and soft furniture contact shadows.
+  - Continuous 120s Morning / Noon / Evening / Night lighting with directional shifting sunbeams and warm night lamp/sconce illumination (`6.0–8.3ms`/frame).
+- **Waterfall Refinement (`js/waterfall.js`)**:
+  - Smooth quadratic-Bézier mountain ridges, organic curved cliff faces with rock crevices and feathered wet shading, curved multi-stream waterfall with plunge-pool mist and expanding splash rings, curved gnarled hero tree branches, and faceted boulders with clustered moss/snow tufts and wildflowers (`7.8–10.6ms`/frame).
+- **Browser Verification**:
+  - Inspected City Window (`0s`, `30s`, `45s`, `60s`, `90s`), Waterfall (`0s`, `67.5s`, `101s`, `135s`, `202.5s`), and gallery [index.html](index.html) (`1280×800` desktop & `520×860` mobile) in headless Chrome.
 
 ## Remaining Tasks
 - [ ] Push `main` to GitHub (`living-ascii-worlds`) once approved by user.

@@ -147,6 +147,109 @@
       return { canvas: c, ctx, width: w, height: h };
     },
 
+    drawRoundedRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w * 0.5, h * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
+    },
+
+    drawSmoothPoly(ctx, pts, closed = true) {
+      if (!pts || pts.length < 2) return;
+      ctx.beginPath();
+      if (closed) {
+        const mid0x = (pts[pts.length - 1][0] + pts[0][0]) * 0.5;
+        const mid0y = (pts[pts.length - 1][1] + pts[0][1]) * 0.5;
+        ctx.moveTo(mid0x, mid0y);
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const next = pts[(i + 1) % pts.length];
+          ctx.quadraticCurveTo(p[0], p[1], (p[0] + next[0]) * 0.5, (p[1] + next[1]) * 0.5);
+        }
+        ctx.closePath();
+      } else {
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const p = pts[i];
+          const next = pts[i + 1];
+          ctx.quadraticCurveTo(p[0], p[1], (p[0] + next[0]) * 0.5, (p[1] + next[1]) * 0.5);
+        }
+        ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+      }
+    },
+
+    drawOrganicBlob(ctx, cx, cy, rx, ry, ptsCount = 12, irregularity = 0.22, seed = 41) {
+      const rand = Noise.rng(seed);
+      const pts = [];
+      for (let i = 0; i < ptsCount; i++) {
+        const ang = (i / ptsCount) * Math.PI * 2;
+        const radScale = 1 + (rand() * 2 - 1) * irregularity;
+        pts.push([
+          cx + Math.cos(ang) * rx * radScale,
+          cy + Math.sin(ang) * ry * radScale
+        ]);
+      }
+      Art.drawSmoothPoly(ctx, pts, true);
+    },
+
+    drawSoftShadow(ctx, cx, cy, rx, ry, alpha = 0.30) {
+      const g = ctx.createRadialGradient(cx, cy, Math.min(rx, ry) * 0.1, cx, cy, Math.max(rx, ry));
+      g.addColorStop(0, `rgba(6, 8, 16, ${alpha.toFixed(3)})`);
+      g.addColorStop(0.55, `rgba(6, 8, 16, ${(alpha * 0.45).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(6, 8, 16, 0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / Math.max(1, rx));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    },
+
+    drawCurvedBranch(ctx, x0, y0, cx, cy, x1, y1, w0, w1, cDark, cLit) {
+      const steps = 10;
+      const left = [];
+      const right = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const mt = 1 - t;
+        const px = mt * mt * x0 + 2 * mt * t * cx + t * t * x1;
+        const py = mt * mt * y0 + 2 * mt * t * cy + t * t * y1;
+        const tx = 2 * mt * (cx - x0) + 2 * t * (x1 - cx);
+        const ty = 2 * mt * (cy - y0) + 2 * t * (y1 - cy);
+        const len = Math.hypot(tx, ty) || 1;
+        const nx = -ty / len;
+        const ny = tx / len;
+        const halfW = (w0 + (w1 - w0) * t) * 0.5;
+        left.push([px + nx * halfW, py + ny * halfW]);
+        right.unshift([px - nx * halfW, py - ny * halfW]);
+      }
+      ctx.fillStyle = Color.css(cDark);
+      ctx.beginPath();
+      ctx.moveTo(left[0][0], left[0][1]);
+      for (let i = 1; i < left.length; i++) ctx.lineTo(left[i][0], left[i][1]);
+      for (let i = 0; i < right.length; i++) ctx.lineTo(right[i][0], right[i][1]);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sunlit upper/left bark rim
+      ctx.strokeStyle = Color.css(cLit, 0.75);
+      ctx.lineWidth = Math.max(1, w1 * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(x0 - w0 * 0.25, y0);
+      ctx.quadraticCurveTo(cx - w0 * 0.15, cy - 1, x1, y1);
+      ctx.stroke();
+    },
+
     drawWoodPanel(ctx, x, y, w, h, cDark, cLit, horizontal = true, seed = 11) {
       const rand = Noise.rng(seed);
       const grad = horizontal
@@ -157,16 +260,30 @@
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, w, h);
 
-      ctx.fillStyle = Color.css(Color.scale(cDark, 0.72), 0.35);
-      const count = Math.max(3, Math.floor((horizontal ? h : w) / 3));
+      // Subtle wavy wood grain & occasional knots
+      ctx.strokeStyle = Color.css(Color.scale(cDark, 0.68), 0.34);
+      ctx.lineWidth = 1;
+      const count = Math.max(2, Math.floor((horizontal ? h : w) / 4));
       for (let i = 0; i < count; i++) {
+        ctx.beginPath();
         if (horizontal) {
-          const gy = y + rand() * h;
-          ctx.fillRect(x, Math.round(gy), w, 1);
+          const gy = y + 1 + rand() * Math.max(1, h - 2);
+          ctx.moveTo(x, gy);
+          ctx.quadraticCurveTo(x + w * 0.5, gy + (rand() - 0.5) * 3, x + w, gy + (rand() - 0.5) * 1.5);
         } else {
-          const gx = x + rand() * w;
-          ctx.fillRect(Math.round(gx), y, 1, h);
+          const gx = x + 1 + rand() * Math.max(1, w - 2);
+          ctx.moveTo(gx, y);
+          ctx.quadraticCurveTo(gx + (rand() - 0.5) * 3, y + h * 0.5, gx + (rand() - 0.5) * 1.5, y + h);
         }
+        ctx.stroke();
+      }
+      if (w >= 20 && h >= 10 && rand() > 0.45) {
+        const kx = x + w * (0.25 + rand() * 0.5);
+        const ky = y + h * (0.25 + rand() * 0.5);
+        ctx.fillStyle = Color.css(Color.scale(cDark, 0.62), 0.45);
+        ctx.beginPath();
+        ctx.ellipse(kx, ky, horizontal ? 3 : 1.5, horizontal ? 1.5 : 3, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
     },
 
@@ -195,30 +312,28 @@
 
     drawFoliageCluster(ctx, cx, cy, rx, ry, cDark, cMid, cLit, seed = 101) {
       const rand = Noise.rng(seed);
-      const blobs = 9 + Math.floor(rx * 0.15);
-      // Shadow base
-      ctx.fillStyle = Color.css(Color.scale(cDark, 0.72));
+      const blobs = 7 + Math.floor(rx * 0.14);
+      // Soft under-canopy shadow base
+      ctx.fillStyle = Color.css(Color.scale(cDark, 0.68));
       for (let i = 0; i < blobs; i++) {
-        const ang = (i / blobs) * Math.PI * 2 + rand() * 0.4;
-        const dist = rand() * 0.55;
+        const ang = (i / blobs) * Math.PI * 2 + rand() * 0.5;
+        const dist = rand() * 0.52;
         const bx = cx + Math.cos(ang) * rx * dist;
-        const by = cy + Math.sin(ang) * ry * dist + ry * 0.12;
-        const br = Math.max(3, Math.min(rx, ry) * (0.32 + rand() * 0.25));
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        const by = cy + Math.sin(ang) * ry * dist + ry * 0.16;
+        const br = Math.max(3, Math.min(rx, ry) * (0.30 + rand() * 0.24));
+        Art.drawOrganicBlob(ctx, bx, by, br * 1.15, br * 0.9, 8, 0.24, seed + i * 7);
         ctx.fill();
       }
-      // Midtone & sunlit upper-left clusters
+      // Midtone & sunlit organic leaf lobes
       for (let i = 0; i < blobs * 2; i++) {
         const ang = rand() * Math.PI * 2;
-        const dist = Math.pow(rand(), 0.65) * 0.78;
+        const dist = Math.pow(rand(), 0.68) * 0.76;
         const bx = cx + Math.cos(ang) * rx * dist;
         const by = cy + Math.sin(ang) * ry * dist;
-        const br = Math.max(2, Math.min(rx, ry) * (0.20 + rand() * 0.24));
-        const light = 0.5 - (bx - cx) / (rx * 2.2) - (by - cy) / (ry * 2.0);
-        ctx.fillStyle = Color.css(light > 0.56 ? cLit : light > 0.28 ? cMid : cDark);
-        ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        const br = Math.max(2, Math.min(rx, ry) * (0.20 + rand() * 0.22));
+        const light = 0.5 - (bx - cx) / (rx * 2.1) - (by - cy) / (ry * 1.9);
+        ctx.fillStyle = Color.css(light > 0.55 ? cLit : light > 0.26 ? cMid : cDark);
+        Art.drawOrganicBlob(ctx, bx, by, br * 1.1, br * 0.92, 7, 0.22, seed + 50 + i * 3);
         ctx.fill();
       }
     },

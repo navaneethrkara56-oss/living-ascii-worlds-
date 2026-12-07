@@ -10,11 +10,11 @@
 
   function createHalftoneProcessor(options = {}) {
     const cfg = {
-      ditherStrength: options.ditherStrength ?? 10,
-      halftoneStrength: options.halftoneStrength ?? 0.22,
-      contrast: options.contrast ?? 1.06,
+      ditherStrength: options.ditherStrength ?? 4.5,
+      halftoneStrength: options.halftoneStrength ?? 0.0,
+      contrast: options.contrast ?? 1.07,
       sat: options.sat ?? 1.08,
-      edgeThreshold: options.edgeThreshold ?? 0.14
+      edgeThreshold: options.edgeThreshold ?? 0.06
     };
 
     // Precompute 4x4 circular distance table (0 at center, 1 at corners)
@@ -73,7 +73,7 @@
           const lumD = (0.2126 * srcData[pD] + 0.7152 * srcData[pD + 1] + 0.0722 * srcData[pD + 2]) / 255;
 
           const grad = Math.abs(lumR - lumL) + Math.abs(lumD - lumU);
-          const edgeKeep = grad > edgeThresh ? 0.15 : 1.0;
+          const edgeKeep = grad >= edgeThresh ? 0 : 1 - grad / edgeThresh;
 
           // Subtle midtone contrast & saturation boost
           if (contrast !== 1) {
