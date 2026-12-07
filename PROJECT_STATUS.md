@@ -1,21 +1,23 @@
 # PROJECT STATUS — Living ASCII Worlds
 
 ## Current Milestone
-- **City Window Quality & Animation Refinement V2** — Complete (ready for review; not pushed to GitHub).
+- **Complete Animation Engine Rebuild (Hybrid Procedural Pixel-Art + Halftone)** — Complete (committed locally on `main`; not pushed to GitHub).
 
 ## Completed Tasks
-- **Halftone Appearance Refinement (`js/appearance/halftone.js`)**: Added material-aware base contrast (`MAT_BASE`) and crisp dot coverage for glowing/solid/detail elements (`MAT.WINDOW`, `MAT.GLOW`, `MAT.SOLID`) while keeping expressive halftone dots in skies, fabrics, and foliage.
-- **City Window V2 (`js/city.js`)**:
-  - Upgraded to 3-plane urban skyline (`14` far, `9` midground, `8` foreground skyscrapers) with domes, setbacks, spires, water towers, HVAC units, and varied window patterns.
-  - Upgraded bedroom interior with folded throw blanket, stacked desk books, trailing bookshelf vine, dynamic sun-angle floor light shaft, and desk/bedside lamp cones.
-  - Added `6` sculpted multi-lobe drifting cloud formations, high-arcing sun & moon, twinkling stars + shooting stars, distant birds & night aviation light, sunlit dust motes, gentle sill-plant sway, and optional `'clear' | 'cloudy' (default) | 'rain'` weather system (`animSpeed: 1.8`, `120s` normal time cycle).
-- **Verification**: Inspected Morning, Noon, Evening, Night, `elapsed=6s` motion frame, and Rain mode in headless Chrome (`1280×800`, `200×63` grid, `~2.3–2.9ms`/frame); verified zero JS errors across `index.html`, `scenes/city.html`, and `scenes/waterfall.html`.
+- **High-Resolution Rendering Foundation (`js/renderer.js`)**:
+  - Replaced low-res character grid with `SceneEngine` (`480×270` intermediate Canvas 2D compositing, `30 FPS` desktop / `12 FPS` gallery thumbnails, crisp nearest-neighbor presentation, `timeOffset` support, and visibility auto-pause).
+  - Added `Color`, `Noise` (`hash2`, `value2`, `fbm`, seeded `rng`), and `Art` procedural illustration primitives (`createSurface`, `drawWoodPanel`, `drawCloud`, `drawFoliageCluster`, `drawSkyscraper`).
+- **Edge-Preserving Halftone Appearance Engine (`js/appearance/halftone.js`)**:
+  - Implemented `processEngine(eng, overrideOpts)` applying luminance-contrast/saturation grading, 4×4 Bayer ordered dithering, and edge-preserving 4×4 circular halftone dots on `480×270` `ImageData`.
+- **City Window Rebuild (`js/city.js`)**:
+  - Cached 480×270 room shell & furniture surface with transparent window cutout, wood plank floor, woven rug, framed art, bookshelf with books & trailing pothos plant, bed with pillows & knit throw, desk with PC tower, scrolling terminal monitor, coffee mug with rising steam, and articulated desk lamp.
+  - Animated 120s Morning / Noon / Evening / Night cycle with sky gradients, sun/crescent moon arc, twinkling stars & shooting star, parallax clouds, 3-depth city skyline with progressive window lights & night spire beacons, gliding birds, curtain breeze, shifting sunbeam, drifting dust motes, and evening/night lamp cones (`~5.1–6.8ms`/frame).
+- **Waterfall Rebuild (`js/waterfall.js`)**:
+  - Animated 270s Spring / Summer / Autumn / Winter cycle with drifting clouds, bird flock, 2 snow-cappable mountain ridges, FBM-textured rocky cliffs with crevices & moss/snow, multi-stream turbulent waterfall with winter ice columns & hanging icicles, plunge-pool mist, reflective lake with ripples, swaying hero tree & right canopy, mossy/snowy boulders, and 48 seasonal particles (`~13.8–16.5ms`/frame).
+- **Verification**: Visually inspected all 4 City Window time states, City motion (`t=6s`), all 4 Waterfall seasons, plus `index.html` (desktop `1280×800` & mobile `520×860`), `scenes/city.html`, and `scenes/waterfall.html` in headless Chrome.
 
 ## Remaining Tasks
 - [ ] Push `main` to GitHub (`living-ascii-worlds`) once approved by user.
 
 ## Known Bugs
 - None.
-
-## Latest Test Results
-- All 4 time states, motion continuity, rain weather, gallery, and Waterfall verified in headless Chrome with zero JS errors.

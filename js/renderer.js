@@ -1,7 +1,7 @@
 /**
- * Living ASCII Worlds — RGB-First Pixelated & Dithered Rendering Engine
- * Pipeline: Scene Composition -> Logical RGB + Depth/Material Buffer ->
- *           Ordered Dithering & Palette Mapping -> Dirty-Cell Canvas 2D Output.
+ * Living ASCII Worlds — High-Resolution Procedural + Halftone Rendering Engine
+ * Pipeline: Procedural Canvas 2D Composition (640x360) -> Cached Static Layers ->
+ *           Selective Material-Aware Halftone & Dither Pass -> Crisp Display Output (30 FPS).
  */
 (function (global) {
   'use strict';
@@ -21,10 +21,6 @@
       return parseInt(clean, 16) & 0xffffff;
     },
 
-    toTuple(packed) {
-      return [(packed >> 16) & 0xff, (packed >> 8) & 0xff, packed & 0xff];
-    },
-
     lerp(c1, c2, t) {
       const k = t <= 0 ? 0 : t >= 1 ? 1 : t;
       const r1 = (c1 >> 16) & 0xff;
@@ -33,10 +29,11 @@
       const r2 = (c2 >> 16) & 0xff;
       const g2 = (c2 >> 8) & 0xff;
       const b2 = c2 & 0xff;
-      const r = (r1 + (r2 - r1) * k + 0.5) | 0;
-      const g = (g1 + (g2 - g1) * k + 0.5) | 0;
-      const b = (b1 + (b2 - b1) * k + 0.5) | 0;
-      return (r << 16) | (g << 8) | b;
+      return (
+        (((r1 + (r2 - r1) * k + 0.5) | 0) << 16) |
+        (((g1 + (g2 - g1) * k + 0.5) | 0) << 8) |
+        ((b1 + (b2 - b1) * k + 0.5) | 0)
+      );
     },
 
     scale(c, factor) {
@@ -61,18 +58,13 @@
       return Color.lerp(c1, c2, (t - 0.5) * 2);
     },
 
-    ramp(stops, t) {
-      const k = t <= 0 ? 0 : t >= 1 ? 1 : t;
-      for (let i = 1; i < stops.length; i++) {
-        if (k <= stops[i][0]) {
-          const span = stops[i][0] - stops[i - 1][0] || 1;
-          return Color.lerp(stops[i - 1][1], stops[i][1], (k - stops[i - 1][0]) / span);
-        }
+    css(packed, alpha = 1) {
+      if (alpha < 0.999) {
+        const r = (packed >> 16) & 0xff;
+        const g = (packed >> 8) & 0xff;
+        const b = packed & 0xff;
+        return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
       }
-      return stops[stops.length - 1][1];
-    },
-
-    css(packed) {
       let s = cssCache.get(packed);
       if (s === undefined) {
         const r = (packed >> 16) & 0xff;
@@ -114,18 +106,19 @@
         Noise.value2(x * 2.13 + 7.3, y * 2.13 - 4.1, seed + 101) * 0.28 +
         Noise.value2(x * 4.31 - 3.7, y * 4.31 + 9.2, seed + 211) * 0.10
       );
+    },
+
+    rng(seed) {
+      let s = seed | 0;
+      return function () {
+        s = (s + 0x6d2b79f5) | 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
     }
   };
 
-  // 4x4 Bayer ordered dithering matrix normalized to [-0.5, +0.5]
-  const BAYER_4 = [
-    -0.46875,  0.03125, -0.34375,  0.15625,
-     0.28125, -0.21875,  0.40625, -0.09375,
-    -0.28125,  0.21875, -0.40625,  0.09375,
-     0.46875, -0.03125,  0.34375, -0.15625
-  ];
-
-  // Material IDs for texture-aware halftone glyphs
   const MAT = {
     SKY: 0,
     CLOUD: 1,
@@ -141,280 +134,241 @@
     SOLID: 11
   };
 
-  const MAT_GLYPHS = [
-    '.:;',     // SKY
-    '.:-=+',   // CLOUD
-    '.:|=#',   // BUILDING
-    '#=*',     // WINDOW
-    '.-:=',    // WOOD
-    '.:;=*',   // FABRIC
-    '.,o&%*@', // FOLIAGE
-    '.,:=#%/', // ROCK
-    '.:-=',    // WATER
-    '.:+*#',   // FOAM
-    '.:+*',    // GLOW
-    ' '        // SOLID
-  ];
-
-  const Dither = {
-    bayer(x, y) {
-      return BAYER_4[((y & 3) << 2) | (x & 3)];
+  /**
+   * Reusable Procedural Drawing & Material Primitives
+   */
+  const Art = {
+    createSurface(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = false;
+      return { canvas: c, ctx, width: w, height: h };
     },
 
-    paint(renderer, x, y, t, cDark, cLight, rampStr = '.,:;+=*#%@', spread = 0.28) {
-      const b = BAYER_4[((y & 3) << 2) | (x & 3)];
-      const k = Math.max(0, Math.min(1, t));
-      const d = Math.max(0, Math.min(0.999, k + b * spread));
-      const bg = Color.lerp(cDark, cLight, k * 0.8);
-      const fg = Color.lerp(cDark, cLight, Math.min(1, d * 0.72 + 0.32));
-      const ch = rampStr.charCodeAt((d * rampStr.length) | 0);
-      renderer.setCell(x, y, ch, fg, bg);
+    drawWoodPanel(ctx, x, y, w, h, cDark, cLit, horizontal = true, seed = 11) {
+      const rand = Noise.rng(seed);
+      const grad = horizontal
+        ? ctx.createLinearGradient(x, y, x, y + h)
+        : ctx.createLinearGradient(x, y, x + w, y);
+      grad.addColorStop(0, Color.css(cLit));
+      grad.addColorStop(1, Color.css(cDark));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      ctx.fillStyle = Color.css(Color.scale(cDark, 0.72), 0.35);
+      const count = Math.max(3, Math.floor((horizontal ? h : w) / 3));
+      for (let i = 0; i < count; i++) {
+        if (horizontal) {
+          const gy = y + rand() * h;
+          ctx.fillRect(x, Math.round(gy), w, 1);
+        } else {
+          const gx = x + rand() * w;
+          ctx.fillRect(Math.round(gx), y, 1, h);
+        }
+      }
+    },
+
+    drawCloud(ctx, cx, cy, rx, ry, cDark, cLit, alpha = 0.85, seed = 301) {
+      const rand = Noise.rng(seed);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const lobes = 5 + Math.floor(rand() * 3);
+      for (let i = 0; i < lobes; i++) {
+        const t = lobes === 1 ? 0.5 : i / (lobes - 1);
+        const lx = cx + (t - 0.5) * rx * 1.45;
+        const ly = cy + Math.sin(t * Math.PI) * -ry * 0.35 + (rand() - 0.5) * ry * 0.25;
+        const lrx = rx * (0.35 + Math.sin(t * Math.PI) * 0.35);
+        const lry = ry * (0.55 + Math.sin(t * Math.PI) * 0.45);
+        const g = ctx.createLinearGradient(lx, ly - lry, lx, ly + lry);
+        g.addColorStop(0, Color.css(cLit));
+        g.addColorStop(0.65, Color.css(Color.lerp(cLit, cDark, 0.5)));
+        g.addColorStop(1, Color.css(cDark));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, lrx, lry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+
+    drawFoliageCluster(ctx, cx, cy, rx, ry, cDark, cMid, cLit, seed = 101) {
+      const rand = Noise.rng(seed);
+      const blobs = 9 + Math.floor(rx * 0.15);
+      // Shadow base
+      ctx.fillStyle = Color.css(Color.scale(cDark, 0.72));
+      for (let i = 0; i < blobs; i++) {
+        const ang = (i / blobs) * Math.PI * 2 + rand() * 0.4;
+        const dist = rand() * 0.55;
+        const bx = cx + Math.cos(ang) * rx * dist;
+        const by = cy + Math.sin(ang) * ry * dist + ry * 0.12;
+        const br = Math.max(3, Math.min(rx, ry) * (0.32 + rand() * 0.25));
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Midtone & sunlit upper-left clusters
+      for (let i = 0; i < blobs * 2; i++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = Math.pow(rand(), 0.65) * 0.78;
+        const bx = cx + Math.cos(ang) * rx * dist;
+        const by = cy + Math.sin(ang) * ry * dist;
+        const br = Math.max(2, Math.min(rx, ry) * (0.20 + rand() * 0.24));
+        const light = 0.5 - (bx - cx) / (rx * 2.2) - (by - cy) / (ry * 2.0);
+        ctx.fillStyle = Color.css(light > 0.56 ? cLit : light > 0.28 ? cMid : cDark);
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+
+    drawSkyscraper(ctx, spec, pal, winLitAmt, seed = 7) {
+      const { x, y, w, h, crown, style, depth } = spec;
+      const rand = Noise.rng(seed);
+      const cBase = depth === 0 ? pal.bldgFar : depth === 1 ? pal.bldgMid : pal.bldgNear;
+      const cLit = depth === 0 ? pal.bldgFarLit : depth === 1 ? pal.bldgMidLit : pal.bldgNearLit;
+
+      // Main tower body with vertical gradient & directional left-edge highlight
+      const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+      grad.addColorStop(0, Color.css(Color.lerp(cBase, cLit, 0.38)));
+      grad.addColorStop(1, Color.css(cBase));
+      ctx.fillStyle = grad;
+
+      if (crown === 'setback') {
+        const stepH = Math.round(h * 0.22);
+        const inset = Math.max(3, Math.round(w * 0.16));
+        ctx.fillRect(x, y + stepH, w, h - stepH);
+        ctx.fillRect(x + inset, y, w - inset * 2, stepH + 2);
+        // Cornice highlights
+        ctx.fillStyle = Color.css(cLit);
+        ctx.fillRect(x, y + stepH, w, 1);
+        ctx.fillRect(x + inset, y, w - inset * 2, 1);
+      } else if (crown === 'slant') {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y + Math.round(w * 0.35));
+        ctx.lineTo(x + w, y + h);
+        ctx.lineTo(x, y + h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = Color.css(cLit);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y + Math.round(w * 0.35));
+        ctx.stroke();
+      } else if (crown === 'dome') {
+        const domeH = Math.round(w * 0.32);
+        ctx.fillRect(x, y + domeH, w, h - domeH);
+        ctx.beginPath();
+        ctx.ellipse(x + w * 0.5, y + domeH, w * 0.42, domeH, 0, Math.PI, 0);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = Color.css(cLit);
+        ctx.fillRect(x, y, w, 1);
+      }
+
+      // Left sunlit rim & right shadow edge
+      const rimTop = crown === 'setback' ? Math.round(h * 0.22) : crown === 'dome' ? Math.round(w * 0.32) : 0;
+      ctx.fillStyle = Color.css(cLit, 0.65);
+      ctx.fillRect(x, y + rimTop, 1, h - rimTop);
+      ctx.fillStyle = Color.css(Color.scale(cBase, 0.65), 0.7);
+      ctx.fillRect(x + w - 1, y + (crown === 'slant' ? Math.round(w * 0.35) : rimTop), 1, h - rimTop);
+
+      // Rooftop equipment: spires, water towers, HVAC
+      if (crown === 'spire') {
+        const mx = Math.round(x + w * 0.5);
+        ctx.fillStyle = Color.css(cLit);
+        ctx.fillRect(mx - 1, y - 14, 2, 14);
+        ctx.fillRect(mx - 3, y - 4, 6, 4);
+      } else if (crown === 'watertower' && w >= 18) {
+        const tx = Math.round(x + w * 0.25);
+        const tw = Math.max(8, Math.round(w * 0.32));
+        ctx.fillStyle = Color.css(Color.scale(cBase, 0.8));
+        ctx.fillRect(tx + 1, y - 6, 1, 6);
+        ctx.fillRect(tx + tw - 2, y - 6, 1, 6);
+        ctx.fillStyle = Color.css(cLit);
+        ctx.fillRect(tx, y - 13, tw, 7);
+        ctx.beginPath();
+        ctx.moveTo(tx - 1, y - 13);
+        ctx.lineTo(tx + tw * 0.5, y - 17);
+        ctx.lineTo(tx + tw + 1, y - 13);
+        ctx.closePath();
+        ctx.fill();
+      } else if (crown === 'hvac' && w >= 16) {
+        ctx.fillStyle = Color.css(cLit);
+        ctx.fillRect(x + 4, y - 4, Math.round(w * 0.35), 4);
+      }
+
+      // Detailed framed window grid (foreground & midground)
+      if (depth >= 1 && w >= 14) {
+        const padX = 4;
+        const topOff = crown === 'setback' ? Math.round(h * 0.25) : crown === 'slant' ? Math.round(w * 0.38) : crown === 'dome' ? Math.round(w * 0.35) : 5;
+        const winW = style === 'bands' ? 5 : 3;
+        const winH = style === 'tall' ? 5 : 3;
+        const stepX = style === 'bands' ? 7 : 6;
+        const stepY = style === 'tall' ? 8 : 6;
+
+        for (let wy = y + topOff; wy < y + h - 5; wy += stepY) {
+          const floorLitBias = rand();
+          for (let wx = x + padX; wx < x + w - padX - winW + 1; wx += stepX) {
+            const cellRand = rand();
+            const isLit = (floorLitBias * 0.4 + cellRand * 0.6) < winLitAmt;
+            if (isLit) {
+              const col = cellRand > 0.86
+                ? Color.lerp(pal.winLit, Color.hex('#a8d0f0'), 0.65)
+                : cellRand < 0.25
+                ? Color.lerp(pal.winLit, Color.hex('#fff3cf'), 0.45)
+                : pal.winLit;
+              ctx.fillStyle = Color.css(col);
+            } else {
+              ctx.fillStyle = Color.css(pal.winDark, depth === 1 ? 0.55 : 0.85);
+            }
+            ctx.fillRect(wx, wy, winW, winH);
+            if (depth === 2) {
+              ctx.fillStyle = Color.css(Color.scale(cBase, 0.55), 0.7);
+              ctx.fillRect(wx, wy + winH, winW, 1);
+            }
+          }
+        }
+      }
     }
   };
 
   /**
-   * Logical RGB + Depth + Material scene buffer.
-   * Supports static scene painting and depth-aware dynamic overlays.
+   * High-Resolution Scene Engine (30 FPS, Cached Static Surfaces, Appearance Pass)
    */
-  class RgbBuffer {
-    constructor(cols, rows) {
-      this.cols = cols;
-      this.rows = rows;
-      const n = cols * rows;
-      this.staticRgb = new Uint8Array(n * 3);
-      this.staticLayer = new Uint8Array(n);
-      this.staticMat = new Uint8Array(n);
-
-      this.rgb = new Uint8Array(n * 3);
-      this.layer = new Uint8Array(n);
-      this.mat = new Uint8Array(n);
-    }
-
-    clearStatic(packedCol, layer = 0, mat = MAT.SKY) {
-      const r = (packedCol >> 16) & 0xff;
-      const g = (packedCol >> 8) & 0xff;
-      const b = packedCol & 0xff;
-      const s = this.staticRgb;
-      for (let i = 0; i < s.length; i += 3) {
-        s[i] = r;
-        s[i + 1] = g;
-        s[i + 2] = b;
-      }
-      this.staticLayer.fill(layer);
-      this.staticMat.fill(mat);
-    }
-
-    put(x, y, packedCol, layer = 0, mat = MAT.SOLID) {
-      const ix = x | 0;
-      const iy = y | 0;
-      if (ix < 0 || ix >= this.cols || iy < 0 || iy >= this.rows) return;
-      const idx = iy * this.cols + ix;
-      const p = idx * 3;
-      this.staticRgb[p] = (packedCol >> 16) & 0xff;
-      this.staticRgb[p + 1] = (packedCol >> 8) & 0xff;
-      this.staticRgb[p + 2] = packedCol & 0xff;
-      this.staticLayer[idx] = layer;
-      this.staticMat[idx] = mat;
-    }
-
-    blendStatic(x, y, packedCol, alpha, layer, mat) {
-      const ix = x | 0;
-      const iy = y | 0;
-      if (ix < 0 || ix >= this.cols || iy < 0 || iy >= this.rows) return;
-      const idx = iy * this.cols + ix;
-      const p = idx * 3;
-      const r = (packedCol >> 16) & 0xff;
-      const g = (packedCol >> 8) & 0xff;
-      const b = packedCol & 0xff;
-      const s = this.staticRgb;
-      s[p] = (s[p] + (r - s[p]) * alpha + 0.5) | 0;
-      s[p + 1] = (s[p + 1] + (g - s[p + 1]) * alpha + 0.5) | 0;
-      s[p + 2] = (s[p + 2] + (b - s[p + 2]) * alpha + 0.5) | 0;
-      if (layer !== undefined) this.staticLayer[idx] = layer;
-      if (mat !== undefined) this.staticMat[idx] = mat;
-    }
-
-    beginFrame() {
-      this.rgb.set(this.staticRgb);
-      this.layer.set(this.staticLayer);
-      this.mat.set(this.staticMat);
-    }
-
-    // Dynamic depth-aware write/blend on current frame buffer
-    add(x, y, packedCol, alpha = 1, upToLayer = 255, newMat) {
-      const ix = x | 0;
-      const iy = y | 0;
-      if (ix < 0 || ix >= this.cols || iy < 0 || iy >= this.rows) return;
-      const idx = iy * this.cols + ix;
-      if (this.layer[idx] > upToLayer) return;
-      const p = idx * 3;
-      const r = (packedCol >> 16) & 0xff;
-      const g = (packedCol >> 8) & 0xff;
-      const b = packedCol & 0xff;
-      const buf = this.rgb;
-      if (alpha >= 0.999) {
-        buf[p] = r;
-        buf[p + 1] = g;
-        buf[p + 2] = b;
-      } else {
-        buf[p] = (buf[p] + (r - buf[p]) * alpha + 0.5) | 0;
-        buf[p + 1] = (buf[p + 1] + (g - buf[p + 1]) * alpha + 0.5) | 0;
-        buf[p + 2] = (buf[p + 2] + (b - buf[p + 2]) * alpha + 0.5) | 0;
-      }
-      if (newMat !== undefined) this.mat[idx] = newMat;
-    }
-
-    /**
-     * Converts the logical RGB + Material buffer into dithered, textured
-     * pixelated cells on the renderer, optionally quantizing to a palette.
-     */
-    renderTo(renderer, options = {}) {
-      if (
-        options.halftone !== false &&
-        global.LivingASCII.Appearance &&
-        global.LivingASCII.Appearance.createHalftoneProcessor
-      ) {
-        if (!renderer._halftone) {
-          renderer._halftone = global.LivingASCII.Appearance.createHalftoneProcessor();
-        }
-        renderer._halftone.render(this, renderer, options);
-        renderer._handledDirect = true;
-        return;
-      }
-
-      const cols = this.cols;
-      const rows = this.rows;
-      const rgb = this.rgb;
-      const mat = this.mat;
-      const layer = this.layer;
-      const ditherStrength = options.ditherStrength ?? 22;
-      const glyphContrast = options.glyphContrast ?? 0.24;
-      const pal = options.palette || null;
-
-      for (let y = 0; y < rows; y++) {
-        const rowOff = y * cols;
-        for (let x = 0; x < cols; x++) {
-          const idx = rowOff + x;
-          const p = idx * 3;
-          const bayer = BAYER_4[((y & 3) << 2) | (x & 3)];
-          const curL = layer[idx];
-          const isEdge =
-            (x > 0 && layer[idx - 1] !== curL) ||
-            (x + 1 < cols && layer[idx + 1] !== curL) ||
-            (y > 0 && layer[idx - cols] !== curL);
-          const dOff = bayer * (isEdge ? ditherStrength * 0.35 : ditherStrength);
-
-          let r = rgb[p] + dOff;
-          let g = rgb[p + 1] + dOff;
-          let b = rgb[p + 2] + dOff;
-          r = r < 0 ? 0 : r > 255 ? 255 : r | 0;
-          g = g < 0 ? 0 : g > 255 ? 255 : g | 0;
-          b = b < 0 ? 0 : b > 255 ? 255 : b | 0;
-
-          let bg = (r << 16) | (g << 8) | b;
-          if (pal) {
-            bg = pal.nearest(r, g, b);
-          }
-
-          const m = mat[idx];
-          const glyphs = MAT_GLYPHS[m] || MAT_GLYPHS[MAT.SKY];
-          if (m === MAT.SOLID || glyphs === ' ') {
-            renderer.setCell(x, y, 32, bg, bg);
-            continue;
-          }
-
-          const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-          const gIdx = Math.max(0, Math.min(glyphs.length - 1, ((lum + bayer * 0.28) * glyphs.length) | 0));
-          const ch = glyphs.charCodeAt(gIdx);
-          // Subtle tactile halftone glyph tint (no alternating dark checkerboard)
-          const fg = lum > 0.72
-            ? Color.scale(bg, 1 - glyphContrast * 0.75)
-            : Color.lerp(bg, 0xffffff, glyphContrast * 0.35);
-          renderer.setCell(x, y, ch, fg, bg);
-        }
-      }
-    }
-  }
-
-  /**
-   * Fast RGB palette with cached 15-bit LUT nearest-colour quantization.
-   */
-  class Palette {
-    constructor(packedColors) {
-      this.colors = packedColors;
-      this.lut = new Int32Array(32768);
-      this.lut.fill(-1);
-    }
-
-    nearest(r, g, b) {
-      const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-      let hit = this.lut[k];
-      if (hit !== -1) return hit;
-
-      let best = this.colors[0];
-      let bestDist = 1e9;
-      for (let i = 0; i < this.colors.length; i++) {
-        const c = this.colors[i];
-        const dr = ((c >> 16) & 0xff) - r;
-        const dg = ((c >> 8) & 0xff) - g;
-        const db = (c & 0xff) - b;
-        const d = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
-        if (d < bestDist) {
-          bestDist = d;
-          best = c;
-        }
-      }
-      this.lut[k] = best;
-      return best;
-    }
-  }
-
-  class AsciiRenderer {
+  class SceneEngine {
     constructor(canvas, options = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d', { alpha: false });
+      this.logicalW = options.width ?? 480;
+      this.logicalH = options.height ?? 270;
+      this.aspectRatio = this.logicalW / this.logicalH;
+      this.fps = options.fps ?? 30;
+      this.bgColor = options.bgColor ?? Color.hex('#08090c');
 
-      this.targetCols = options.targetCols ?? 200;
-      this.minCols = options.minCols ?? 84;
-      this.maxCols = options.maxCols ?? 240;
-      this.aspectRatio = options.aspectRatio ?? 16 / 9;
-      this.fps = options.fps ?? 15;
-      this.fontFamily =
-        options.fontFamily ||
-        '"Cascadia Mono", "Consolas", "JetBrains Mono", "SF Mono", "Courier New", monospace';
-      this.bgColor = options.bgColor ?? Color.hex('#0a0c10');
-
-      this.onResize = options.onResize || null;
+      this.onInit = options.onInit || null;
       this.onRender = options.onRender || null;
 
-      this.cols = 0;
-      this.rows = 0;
-      this.cellW = 6;
-      this.cellH = 10;
-      this.fontSize = 10;
-      this.dpr = 1;
-      this.charAspect = 0.58;
+      this.buffer = Art.createSurface(this.logicalW, this.logicalH);
+      this.outSurface = Art.createSurface(this.logicalW, this.logicalH);
+      this.outImageData = this.outSurface.ctx.createImageData(this.logicalW, this.logicalH);
 
-      this.currChars = new Uint16Array(0);
-      this.currFg = new Int32Array(0);
-      this.currBg = new Int32Array(0);
-      this.prevChars = new Uint16Array(0);
-      this.prevFg = new Int32Array(0);
-      this.prevBg = new Int32Array(0);
-
-      this.forceFullRedraw = true;
       this.running = false;
       this.pausedByVisibility = false;
       this.rafId = 0;
       this.lastTime = 0;
       this.accumulator = 0;
-      this.elapsed = 0;
+      this.elapsed = options.timeOffset || 0;
 
       this.stats = {
         fps: 0,
-        dirtyCells: 0,
-        totalCells: 0,
-        lastDrawMs: 0
+        lastDrawMs: 0,
+        width: this.logicalW,
+        height: this.logicalH
       };
       this._fpsFrames = 0;
       this._fpsTimer = 0;
@@ -423,21 +377,11 @@
       this._boundResize = this.resize.bind(this);
       this._boundVisibility = this._handleVisibility.bind(this);
 
-      this._measureCharAspect();
+      if (this.onInit) this.onInit(this);
       this.resize();
 
       window.addEventListener('resize', this._boundResize, { passive: true });
       document.addEventListener('visibilitychange', this._boundVisibility);
-    }
-
-    _measureCharAspect() {
-      const ctx = this.ctx;
-      ctx.font = `100px ${this.fontFamily}`;
-      const m = ctx.measureText('MMMMMMMMMM');
-      const ratio = (m.width / 10) / 100;
-      if (ratio > 0.4 && ratio < 0.8) {
-        this.charAspect = ratio;
-      }
     }
 
     resize() {
@@ -453,8 +397,6 @@
       }
       if (availW <= 0 || availH <= 0) return;
 
-      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-
       let targetW = availW;
       let targetH = targetW / this.aspectRatio;
       if (targetH > availH) {
@@ -462,154 +404,32 @@
         targetW = targetH * this.aspectRatio;
       }
 
-      let cols = this.targetCols;
-      if (targetW < 900) {
-        const t = Math.max(0, Math.min(1, (targetW - 320) / (900 - 320)));
-        cols = Math.round(this.minCols + (this.targetCols - this.minCols) * t);
-      }
-      cols = Math.max(this.minCols, Math.min(this.maxCols, cols));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dispW = Math.max(160, Math.floor(targetW));
+      const dispH = Math.max(90, Math.floor(targetH));
 
-      const lineRatio = 1.02;
-      const cellW = Math.max(4, Math.floor(targetW / cols));
-      const fontSize = Math.max(6, Math.round(cellW / this.charAspect));
-      const cellH = Math.max(7, Math.round(fontSize * lineRatio));
+      this.canvas.width = Math.round(dispW * dpr);
+      this.canvas.height = Math.round(dispH * dpr);
+      this.canvas.style.width = `${dispW}px`;
+      this.canvas.style.height = `${dispH}px`;
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.ctx.imageSmoothingEnabled = false;
+      this.dispW = dispW;
+      this.dispH = dispH;
 
-      const rows = Math.max(24, Math.round((cols * cellW) / (this.aspectRatio * cellH)));
-      const gridW = cols * cellW;
-      const gridH = rows * cellH;
-
-      const dimsChanged = cols !== this.cols || rows !== this.rows;
-
-      this.cols = cols;
-      this.rows = rows;
-      this.cellW = cellW;
-      this.cellH = cellH;
-      this.fontSize = fontSize;
-
-      this.canvas.width = Math.round(gridW * this.dpr);
-      this.canvas.height = Math.round(gridH * this.dpr);
-      this.canvas.style.width = `${gridW}px`;
-      this.canvas.style.height = `${gridH}px`;
-
-      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      this.ctx.font = `${this.fontSize}px ${this.fontFamily}`;
-      this.ctx.textBaseline = 'middle';
-      this.ctx.textAlign = 'center';
-
-      if (dimsChanged) {
-        const total = cols * rows;
-        this.currChars = new Uint16Array(total);
-        this.currFg = new Int32Array(total);
-        this.currBg = new Int32Array(total);
-        this.prevChars = new Uint16Array(total);
-        this.prevFg = new Int32Array(total);
-        this.prevBg = new Int32Array(total);
-        this.stats.totalCells = total;
-      }
-
-      this.forceFullRedraw = true;
-      if (this.onResize) {
-        this.onResize(cols, rows);
-      }
       this.renderFrame(0);
     }
 
-    clearBuffer(bg = this.bgColor, fg = this.bgColor) {
-      this.currChars.fill(32);
-      this.currFg.fill(fg);
-      this.currBg.fill(bg);
-    }
-
-    setCell(x, y, ch, fg, bg = this.bgColor) {
-      if (x < 0 || x >= this.cols || y < 0 || y >= this.rows) return;
-      const idx = y * this.cols + x;
-      this.currChars[idx] = typeof ch === 'number' ? ch : ch.charCodeAt(0);
-      this.currFg[idx] = fg;
-      this.currBg[idx] = bg;
-    }
-
-    flush() {
+    renderFrame(dt) {
+      if (!this.onRender || !this.dispW) return;
       const t0 = performance.now();
-      const ctx = this.ctx;
-      const cols = this.cols;
-      const rows = this.rows;
-      const cellW = this.cellW;
-      const cellH = this.cellH;
-      const halfW = cellW * 0.5;
-      const halfH = cellH * 0.5 + 0.5;
-
-      const currChars = this.currChars;
-      const currFg = this.currFg;
-      const currBg = this.currBg;
-      const prevChars = this.prevChars;
-      const prevFg = this.prevFg;
-      const prevBg = this.prevBg;
-
-      const full = this.forceFullRedraw;
-      if (full) {
-        ctx.fillStyle = Color.css(this.bgColor);
-        ctx.fillRect(0, 0, cols * cellW, rows * cellH);
-      }
-
-      let dirty = 0;
-      let lastFill = -1;
-
-      for (let y = 0; y < rows; y++) {
-        const rowOff = y * cols;
-        const py = y * cellH;
-        const cy = py + halfH;
-
-        for (let x = 0; x < cols; x++) {
-          const idx = rowOff + x;
-          const ch = currChars[idx];
-          const fg = currFg[idx];
-          const bg = currBg[idx];
-
-          if (
-            !full &&
-            ch === prevChars[idx] &&
-            fg === prevFg[idx] &&
-            bg === prevBg[idx]
-          ) {
-            continue;
-          }
-
-          prevChars[idx] = ch;
-          prevFg[idx] = fg;
-          prevBg[idx] = bg;
-          dirty++;
-
-          const px = x * cellW;
-          if (!full || bg !== this.bgColor) {
-            if (bg !== lastFill) {
-              ctx.fillStyle = Color.css(bg);
-              lastFill = bg;
-            }
-            ctx.fillRect(px, py, cellW, cellH);
-          }
-
-          if (ch !== 32) {
-            if (fg !== lastFill) {
-              ctx.fillStyle = Color.css(fg);
-              lastFill = fg;
-            }
-            ctx.fillText(String.fromCharCode(ch), px + halfW, cy);
-          }
-        }
-      }
-
-      this.forceFullRedraw = false;
-      this.stats.dirtyCells = dirty;
+      this.onRender(this, dt, this.elapsed);
       this.stats.lastDrawMs = performance.now() - t0;
     }
 
-    renderFrame(dt) {
-      if (!this.onRender || this.cols === 0 || this.rows === 0) return;
-      this._handledDirect = false;
-      this.onRender(this, dt, this.elapsed);
-      if (!this._handledDirect) {
-        this.flush();
-      }
+    present(sourceCanvas) {
+      this.ctx.imageSmoothingEnabled = false;
+      this.ctx.drawImage(sourceCanvas, 0, 0, this.dispW, this.dispH);
     }
 
     start() {
@@ -675,10 +495,8 @@
   global.LivingASCII = {
     Color,
     Noise,
-    Dither,
     MAT,
-    RgbBuffer,
-    Palette,
-    AsciiRenderer
+    Art,
+    SceneEngine
   };
 })(window);

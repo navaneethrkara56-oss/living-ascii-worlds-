@@ -1,889 +1,708 @@
 /**
- * Living ASCII Worlds — Scene One: The City Window (V2)
- * Richly detailed procedural RGB + Depth + Halftone artwork with a continuous 120s cycle:
- * 0-30s Morning -> 30-60s Noon -> 60-90s Evening -> 90-120s Night.
- * Supports clear / cloudy (default) / rain weather and fast observable animations.
+ * Living ASCII Worlds — Scene I: The City Window (Rebuilt Hybrid Engine)
+ * High-resolution 480x270 procedural pixel-art + edge-preserving halftone illustration.
+ * Pure JavaScript Canvas 2D — no external images or pre-rendered assets.
  */
 (function (global) {
   'use strict';
 
-  const { Color, Noise, MAT, RgbBuffer, AsciiRenderer } = global.LivingASCII;
+  const L = global.LivingASCII;
+  const { Color, Noise, Art, SceneEngine, Appearance } = L;
 
-  const CYCLE_SECONDS = 120;
+  const W = 480;
+  const H = 270;
+  const CYCLE_SEC = 120;
 
-  // Depth layers
-  const L_SKY = 0;
-  const L_FAR = 1;
-  const L_MID = 2;
-  const L_NEAR = 3;
-  const L_CURTAIN = 4;
-  const L_ROOM = 5;
+  // Window opening bounds in 480x270 space
+  const WIN = { x: 132, y: 26, w: 216, h: 158 };
 
-  const KEYFRAMES = [
-    // 0: MORNING (0-30s) — peach & gold sunrise, long warm shadows
+  // 4-phase sky & lighting keyframes (Morning, Noon, Evening, Night)
+  const PHASES = [
     {
-      skyTop: Color.hex('#5c7ba8'),
-      skyMid: Color.hex('#e08d6e'),
-      skyBot: Color.hex('#ffd88f'),
-      sunCore: Color.hex('#fff9db'),
-      sunGlow: Color.hex('#ffc870'),
-      moon: Color.hex('#5c7ba8'),
-      star: Color.hex('#5c7ba8'),
-      cloudDark: Color.hex('#d69882'),
-      cloudLit: Color.hex('#ffeed6'),
-      bldgFar: Color.hex('#6b6382'),
-      bldgFarLit: Color.hex('#a38896'),
-      bldgMid: Color.hex('#45435e'),
-      bldgMidLit: Color.hex('#786a82'),
-      bldgNear: Color.hex('#27273d'),
-      bldgNearLit: Color.hex('#635470'),
-      winDark: Color.hex('#485273'),
-      winLit: Color.hex('#ffe2ab'),
-      wall: Color.hex('#423338'),
-      wallLit: Color.hex('#996e59'),
-      floor: Color.hex('#332520'),
-      floorLit: Color.hex('#825c44'),
-      woodDark: Color.hex('#473026'),
-      woodLit: Color.hex('#996d52'),
-      curtainDark: Color.hex('#5e454a'),
-      curtainLit: Color.hex('#d49783'),
-      bedDark: Color.hex('#45516e'),
-      bedLit: Color.hex('#a0aecf'),
-      throwDark: Color.hex('#78523d'),
-      throwLit: Color.hex('#c98f69'),
-      pillowDark: Color.hex('#9e8b84'),
-      pillowLit: Color.hex('#f5e5d5'),
-      plantDark: Color.hex('#2e5c38'),
-      plantLit: Color.hex('#85c472'),
-      pot: Color.hex('#b36346'),
-      screen: Color.hex('#6892b8'),
-      lampGlow: Color.hex('#ffd88c'),
-      lampLight: 0.08,
-      winLitAmt: 0.06,
-      starAmt: 0.0,
-      hazeAmt: 0.36,
-      sunShaft: 0.60
+      name: 'MORNING',
+      skyTop: Color.hex('#4b79b8'), skyMid: Color.hex('#8ab4d8'), skyBot: Color.hex('#f7c69e'),
+      cloudLit: Color.hex('#ffe5c4'), cloudDark: Color.hex('#9aa6c4'),
+      bldgFar: Color.hex('#697394'), bldgFarLit: Color.hex('#b89ea6'),
+      bldgMid: Color.hex('#49506e'), bldgMidLit: Color.hex('#967c8a'),
+      bldgNear: Color.hex('#2d3247'), bldgNearLit: Color.hex('#6e5c6b'),
+      winDark: Color.hex('#3c435c'), winLit: Color.hex('#ffe299'),
+      sunCol: Color.hex('#fff0bd'), sunGlow: Color.hex('#ffbd7a'),
+      roomTint: [255, 240, 224, 0.08], beamCol: [255, 228, 175, 0.16],
+      winLitAmt: 0.12, lampAmt: 0.15, starAmt: 0.0
     },
-    // 1: NOON (30-60s) — bright blue sky, strong daylight, sharper shadows
     {
-      skyTop: Color.hex('#3674b5'),
-      skyMid: Color.hex('#7cb0e0'),
-      skyBot: Color.hex('#d9edfc'),
-      sunCore: Color.hex('#ffffff'),
-      sunGlow: Color.hex('#e8f4fc'),
-      moon: Color.hex('#3674b5'),
-      star: Color.hex('#3674b5'),
-      cloudDark: Color.hex('#c4d9e8'),
-      cloudLit: Color.hex('#ffffff'),
-      bldgFar: Color.hex('#6d85a3'),
-      bldgFarLit: Color.hex('#9eb4cf'),
-      bldgMid: Color.hex('#4b5d75'),
-      bldgMidLit: Color.hex('#7b8fa8'),
-      bldgNear: Color.hex('#334257'),
-      bldgNearLit: Color.hex('#687d99'),
-      winDark: Color.hex('#597494'),
-      winLit: Color.hex('#a6c0de'),
-      wall: Color.hex('#474f5c'),
-      wallLit: Color.hex('#838da1'),
-      floor: Color.hex('#362d27'),
-      floorLit: Color.hex('#736255'),
-      woodDark: Color.hex('#523d32'),
-      woodLit: Color.hex('#967662'),
-      curtainDark: Color.hex('#5c6678'),
-      curtainLit: Color.hex('#b3c0d6'),
-      bedDark: Color.hex('#485c7a'),
-      bedLit: Color.hex('#91a9cc'),
-      throwDark: Color.hex('#6e5343'),
-      throwLit: Color.hex('#b0886d'),
-      pillowDark: Color.hex('#9ca3b0'),
-      pillowLit: Color.hex('#edf2f7'),
-      plantDark: Color.hex('#2d6639'),
-      plantLit: Color.hex('#73c26e'),
-      pot: Color.hex('#b86a4f'),
-      screen: Color.hex('#75a0c4'),
-      lampGlow: Color.hex('#8290a8'),
-      lampLight: 0.0,
-      winLitAmt: 0.02,
-      starAmt: 0.0,
-      hazeAmt: 0.18,
-      sunShaft: 0.30
+      name: 'NOON',
+      skyTop: Color.hex('#2a6ec4'), skyMid: Color.hex('#5ca6e6'), skyBot: Color.hex('#b7e0f5'),
+      cloudLit: Color.hex('#ffffff'), cloudDark: Color.hex('#9dbbd9'),
+      bldgFar: Color.hex('#5f789c'), bldgFarLit: Color.hex('#9cb3cc'),
+      bldgMid: Color.hex('#415370'), bldgMidLit: Color.hex('#788da8'),
+      bldgNear: Color.hex('#283447'), bldgNearLit: Color.hex('#52647d'),
+      winDark: Color.hex('#394b66'), winLit: Color.hex('#d8ecff'),
+      sunCol: Color.hex('#fffbe0'), sunGlow: Color.hex('#bfe6ff'),
+      roomTint: [240, 248, 255, 0.04], beamCol: [255, 250, 225, 0.14],
+      winLitAmt: 0.04, lampAmt: 0.0, starAmt: 0.0
     },
-    // 2: EVENING (60-90s) — rich orange/coral sunset, progressive lights, haze
     {
-      skyTop: Color.hex('#2b1c4d'),
-      skyMid: Color.hex('#bf435b'),
-      skyBot: Color.hex('#ff8645'),
-      sunCore: Color.hex('#ffe5a3'),
-      sunGlow: Color.hex('#ff8847'),
-      moon: Color.hex('#cbd3e8'),
-      star: Color.hex('#a3aec9'),
-      cloudDark: Color.hex('#943c57'),
-      cloudLit: Color.hex('#ff9e66'),
-      bldgFar: Color.hex('#40264f'),
-      bldgFarLit: Color.hex('#7d4561'),
-      bldgMid: Color.hex('#281c36'),
-      bldgMidLit: Color.hex('#5c364d'),
-      bldgNear: Color.hex('#161224'),
-      bldgNearLit: Color.hex('#4d2e44'),
-      winDark: Color.hex('#27233b'),
-      winLit: Color.hex('#ffc95e'),
-      wall: Color.hex('#241a26'),
-      wallLit: Color.hex('#704041'),
-      floor: Color.hex('#1c1417'),
-      floorLit: Color.hex('#57352f'),
-      woodDark: Color.hex('#2e1d1c'),
-      woodLit: Color.hex('#75473a'),
-      curtainDark: Color.hex('#402736'),
-      curtainLit: Color.hex('#b55e55'),
-      bedDark: Color.hex('#2e2d47'),
-      bedLit: Color.hex('#7a627d'),
-      throwDark: Color.hex('#543028'),
-      throwLit: Color.hex('#a85d45'),
-      pillowDark: Color.hex('#664d57'),
-      pillowLit: Color.hex('#c78b80'),
-      plantDark: Color.hex('#1f3d2a'),
-      plantLit: Color.hex('#598c54'),
-      pot: Color.hex('#8c4736'),
-      screen: Color.hex('#5985ab'),
-      lampGlow: Color.hex('#ffb554'),
-      lampLight: 0.72,
-      winLitAmt: 0.60,
-      starAmt: 0.42,
-      hazeAmt: 0.46,
-      sunShaft: 0.68
+      name: 'EVENING',
+      skyTop: Color.hex('#2b1d4a'), skyMid: Color.hex('#b3425c'), skyBot: Color.hex('#ff944d'),
+      cloudLit: Color.hex('#ffad75'), cloudDark: Color.hex('#7d3854'),
+      bldgFar: Color.hex('#49335c'), bldgFarLit: Color.hex('#995870'),
+      bldgMid: Color.hex('#2b203d'), bldgMidLit: Color.hex('#6e3f58'),
+      bldgNear: Color.hex('#171426'), bldgNearLit: Color.hex('#523248'),
+      winDark: Color.hex('#28243d'), winLit: Color.hex('#ffd269'),
+      sunCol: Color.hex('#ffd373'), sunGlow: Color.hex('#ff6b4a'),
+      roomTint: [65, 36, 58, 0.22], beamCol: [255, 148, 82, 0.18],
+      winLitAmt: 0.65, lampAmt: 0.72, starAmt: 0.35
     },
-    // 3: NIGHT (90-120s) — deep indigo sky, moon & stars, glowing windows & desk lamp
     {
-      skyTop: Color.hex('#090d1c'),
-      skyMid: Color.hex('#111b38'),
-      skyBot: Color.hex('#1d2d54'),
-      sunCore: Color.hex('#090d1c'),
-      sunGlow: Color.hex('#111b38'),
-      moon: Color.hex('#f7f0d4'),
-      star: Color.hex('#c4d6fc'),
-      cloudDark: Color.hex('#17213d'),
-      cloudLit: Color.hex('#344775'),
-      bldgFar: Color.hex('#13192b'),
-      bldgFarLit: Color.hex('#273352'),
-      bldgMid: Color.hex('#0d111f'),
-      bldgMidLit: Color.hex('#1f2842'),
-      bldgNear: Color.hex('#080a14'),
-      bldgNearLit: Color.hex('#1d253b'),
-      winDark: Color.hex('#121829'),
-      winLit: Color.hex('#ffd36e'),
-      wall: Color.hex('#0e101a'),
-      wallLit: Color.hex('#1c2133'),
-      floor: Color.hex('#0b0c14'),
-      floorLit: Color.hex('#1c1a26'),
-      woodDark: Color.hex('#171217'),
-      woodLit: Color.hex('#382926'),
-      curtainDark: Color.hex('#151929'),
-      curtainLit: Color.hex('#303a57'),
-      bedDark: Color.hex('#141829'),
-      bedLit: Color.hex('#2b3557'),
-      throwDark: Color.hex('#26181a'),
-      throwLit: Color.hex('#4f312b'),
-      pillowDark: Color.hex('#292e40'),
-      pillowLit: Color.hex('#525b78'),
-      plantDark: Color.hex('#12241b'),
-      plantLit: Color.hex('#2c5239'),
-      pot: Color.hex('#4a2b24'),
-      screen: Color.hex('#63aad9'),
-      lampGlow: Color.hex('#ffbc5c'),
-      lampLight: 1.0,
-      winLitAmt: 0.88,
-      starAmt: 1.0,
-      hazeAmt: 0.22,
-      sunShaft: 0.0
+      name: 'NIGHT',
+      skyTop: Color.hex('#0a0e1f'), skyMid: Color.hex('#141d38'), skyBot: Color.hex('#243254'),
+      cloudLit: Color.hex('#364973'), cloudDark: Color.hex('#182138'),
+      bldgFar: Color.hex('#182038'), bldgFarLit: Color.hex('#2e3d61'),
+      bldgMid: Color.hex('#111729'), bldgMidLit: Color.hex('#232e4a'),
+      bldgNear: Color.hex('#090c17'), bldgNearLit: Color.hex('#182036'),
+      winDark: Color.hex('#121829'), winLit: Color.hex('#ffcf66'),
+      sunCol: Color.hex('#e6eeff'), sunGlow: Color.hex('#6a85c4'),
+      roomTint: [10, 14, 30, 0.48], beamCol: [130, 165, 235, 0.08],
+      winLitAmt: 0.88, lampAmt: 1.0, starAmt: 1.0
     }
   ];
 
-  function lerpState(t) {
-    const n = KEYFRAMES.length;
-    const scaled = (((t % 1) + 1) % 1) * n;
-    const i0 = Math.floor(scaled) % n;
-    const i1 = (i0 + 1) % n;
-    const frac = scaled - Math.floor(scaled);
-    const s = frac * frac * (3 - 2 * frac);
+  // Skyline architectural definitions (relative to full canvas, clipped to window)
+  const SKYLINE = [
+    // Far layer (depth 0)
+    { x: 130, y: 78,  w: 28, h: 112, crown: 'flat',   style: 'grid',  depth: 0, seed: 11 },
+    { x: 162, y: 58,  w: 34, h: 132, crown: 'dome',   style: 'tall',  depth: 0, seed: 12 },
+    { x: 204, y: 66,  w: 30, h: 124, crown: 'spire',  style: 'bands', depth: 0, seed: 13 },
+    { x: 244, y: 52,  w: 36, h: 138, crown: 'setback',style: 'grid',  depth: 0, seed: 14 },
+    { x: 290, y: 70,  w: 32, h: 120, crown: 'slant',  style: 'tall',  depth: 0, seed: 15 },
+    { x: 324, y: 62,  w: 28, h: 128, crown: 'flat',   style: 'bands', depth: 0, seed: 16 },
+    // Mid layer (depth 1)
+    { x: 144, y: 86,  w: 34, h: 104, crown: 'watertower', style: 'grid',  depth: 1, seed: 21 },
+    { x: 184, y: 64,  w: 38, h: 126, crown: 'spire',      style: 'bands', depth: 1, seed: 22 },
+    { x: 226, y: 80,  w: 36, h: 110, crown: 'slant',      style: 'tall',  depth: 1, seed: 23 },
+    { x: 268, y: 60,  w: 40, h: 130, crown: 'setback',    style: 'grid',  depth: 1, seed: 24 },
+    { x: 312, y: 84,  w: 36, h: 106, crown: 'dome',       style: 'bands', depth: 1, seed: 25 },
+    // Near foreground towers (depth 2)
+    { x: 132, y: 108, w: 32, h: 82,  crown: 'flat',       style: 'bands', depth: 2, seed: 31 },
+    { x: 196, y: 94,  w: 42, h: 96,  crown: 'watertower', style: 'grid',  depth: 2, seed: 32 },
+    { x: 252, y: 102, w: 36, h: 88,  crown: 'slant',      style: 'tall',  depth: 2, seed: 33 },
+    { x: 300, y: 96,  w: 44, h: 94,  crown: 'setback',    style: 'grid',  depth: 2, seed: 34 }
+  ];
 
-    const a = KEYFRAMES[i0];
-    const b = KEYFRAMES[i1];
-    const pal = Color.lerpPalette(a, b, s);
-    pal.lampLight = a.lampLight + (b.lampLight - a.lampLight) * s;
-    pal.winLitAmt = a.winLitAmt + (b.winLitAmt - a.winLitAmt) * s;
-    pal.starAmt = a.starAmt + (b.starAmt - a.starAmt) * s;
-    pal.hazeAmt = a.hazeAmt + (b.hazeAmt - a.hazeAmt) * s;
-    pal.sunShaft = a.sunShaft + (b.sunShaft - a.sunShaft) * s;
-    return pal;
+  // Deterministic stars, clouds, dust motes, birds
+  function createEntities() {
+    const r = Noise.rng(4201);
+    const stars = [];
+    for (let i = 0; i < 42; i++) {
+      stars.push({
+        x: WIN.x + 6 + Math.floor(r() * (WIN.w - 12)),
+        y: WIN.y + 4 + Math.floor(r() * 76),
+        phase: r() * Math.PI * 2,
+        speed: 1.5 + r() * 2.5,
+        big: r() > 0.82,
+        tint: r() > 0.7 ? '#ffdca8' : (r() > 0.4 ? '#cfe4ff' : '#ffffff')
+      });
+    }
+    const clouds = [
+      { x: 165, y: 50, rx: 32, ry: 11, speed: 2.2, seed: 101 },
+      { x: 245, y: 40, rx: 40, ry: 13, speed: 1.6, seed: 102 },
+      { x: 315, y: 56, rx: 28, ry: 10, speed: 2.7, seed: 103 }
+    ];
+    const motes = [];
+    for (let i = 0; i < 18; i++) {
+      motes.push({
+        x: 110 + r() * 270,
+        y: 95 + r() * 145,
+        vx: 1.8 + r() * 2.5,
+        vy: -1.0 - r() * 1.6,
+        phase: r() * Math.PI * 2,
+        size: r() > 0.65 ? 2 : 1
+      });
+    }
+    const birds = [];
+    for (let i = 0; i < 5; i++) {
+      birds.push({
+        ox: i * 11 + r() * 4,
+        oy: (i % 2 === 0 ? -1 : 1) * (3 + i * 2),
+        phase: r() * Math.PI * 2
+      });
+    }
+    return { stars, clouds, motes, birds };
   }
 
-  function createCityScene(canvas, options = {}) {
-    let buf = null;
-    let lastQuantT = -1;
-    let geo = null;
+  function samplePhase(tNorm) {
+    const scaled = ((tNorm % 1) + 1) % 1 * 4;
+    const idx = Math.floor(scaled) % 4;
+    const next = (idx + 1) % 4;
+    const f = scaled - Math.floor(scaled);
+    const s = f * f * (3 - 2 * f); // smoothstep
 
-    const weather = options.weather ?? 'cloudy'; // 'clear' | 'cloudy' | 'rain'
-    const cycleSpeed = options.cycleSpeed ?? 1.0;
-    const animSpeed = options.animSpeed ?? 1.8; // Fast observable environmental motion
-
-    // 16 distant skyline silhouettes
-    const FAR_BUILDINGS = [
-      { u0: 0.00, u1: 0.07, h: 0.44, crown: 'flat' },
-      { u0: 0.06, u1: 0.13, h: 0.60, crown: 'step' },
-      { u0: 0.12, u1: 0.19, h: 0.49, crown: 'flat' },
-      { u0: 0.18, u1: 0.26, h: 0.67, crown: 'spire' },
-      { u0: 0.25, u1: 0.32, h: 0.53, crown: 'slant' },
-      { u0: 0.31, u1: 0.39, h: 0.61, crown: 'dome' },
-      { u0: 0.38, u1: 0.46, h: 0.72, crown: 'step' },
-      { u0: 0.45, u1: 0.53, h: 0.52, crown: 'flat' },
-      { u0: 0.52, u1: 0.60, h: 0.66, crown: 'spire' },
-      { u0: 0.59, u1: 0.67, h: 0.56, crown: 'flat' },
-      { u0: 0.66, u1: 0.75, h: 0.69, crown: 'step' },
-      { u0: 0.74, u1: 0.82, h: 0.51, crown: 'slant' },
-      { u0: 0.81, u1: 0.89, h: 0.63, crown: 'dome' },
-      { u0: 0.88, u1: 1.00, h: 0.48, crown: 'flat' }
+    const a = PHASES[idx];
+    const b = PHASES[next];
+    const lerpArr = (u, v) => [
+      u[0] + (v[0] - u[0]) * s,
+      u[1] + (v[1] - u[1]) * s,
+      u[2] + (v[2] - u[2]) * s,
+      u[3] + (v[3] - u[3]) * s
     ];
+    return {
+      skyTop: Color.lerp(a.skyTop, b.skyTop, s),
+      skyMid: Color.lerp(a.skyMid, b.skyMid, s),
+      skyBot: Color.lerp(a.skyBot, b.skyBot, s),
+      cloudLit: Color.lerp(a.cloudLit, b.cloudLit, s),
+      cloudDark: Color.lerp(a.cloudDark, b.cloudDark, s),
+      bldgFar: Color.lerp(a.bldgFar, b.bldgFar, s),
+      bldgFarLit: Color.lerp(a.bldgFarLit, b.bldgFarLit, s),
+      bldgMid: Color.lerp(a.bldgMid, b.bldgMid, s),
+      bldgMidLit: Color.lerp(a.bldgMidLit, b.bldgMidLit, s),
+      bldgNear: Color.lerp(a.bldgNear, b.bldgNear, s),
+      bldgNearLit: Color.lerp(a.bldgNearLit, b.bldgNearLit, s),
+      winDark: Color.lerp(a.winDark, b.winDark, s),
+      winLit: Color.lerp(a.winLit, b.winLit, s),
+      sunCol: Color.lerp(a.sunCol, b.sunCol, s),
+      sunGlow: Color.lerp(a.sunGlow, b.sunGlow, s),
+      roomTint: lerpArr(a.roomTint, b.roomTint),
+      beamCol: lerpArr(a.beamCol, b.beamCol),
+      winLitAmt: a.winLitAmt + (b.winLitAmt - a.winLitAmt) * s,
+      lampAmt: a.lampAmt + (b.lampAmt - a.lampAmt) * s,
+      starAmt: a.starAmt + (b.starAmt - a.starAmt) * s
+    };
+  }
 
-    // 10 midground buildings
-    const MID_BUILDINGS = [
-      { u0: 0.01, u1: 0.10, h: 0.50, crown: 'flat' },
-      { u0: 0.11, u1: 0.21, h: 0.63, crown: 'step' },
-      { u0: 0.22, u1: 0.31, h: 0.45, crown: 'hvac' },
-      { u0: 0.32, u1: 0.42, h: 0.71, crown: 'dome' },
-      { u0: 0.43, u1: 0.52, h: 0.54, crown: 'flat' },
-      { u0: 0.53, u1: 0.64, h: 0.68, crown: 'spire' },
-      { u0: 0.65, u1: 0.74, h: 0.49, crown: 'hvac' },
-      { u0: 0.75, u1: 0.85, h: 0.65, crown: 'step' },
-      { u0: 0.86, u1: 0.98, h: 0.56, crown: 'slant' }
-    ];
+  /**
+   * Build cached static room interior + furniture layer (480x270) with transparent window hole.
+   */
+  function buildRoomCache() {
+    const surf = Art.createSurface(W, H);
+    const ctx = surf.ctx;
 
-    // 8 detailed foreground skyscrapers
-    const NEAR_BUILDINGS = [
-      { u0: 0.02, u1: 0.12, h: 0.53, style: 'grid', crown: 'watertower' },
-      { u0: 0.13, u1: 0.25, h: 0.71, style: 'bands', crown: 'setback' },
-      { u0: 0.26, u1: 0.36, h: 0.44, style: 'paired', crown: 'hvac' },
-      { u0: 0.37, u1: 0.49, h: 0.76, style: 'grid', crown: 'spire' },
-      { u0: 0.50, u1: 0.59, h: 0.51, style: 'tall', crown: 'slant' },
-      { u0: 0.60, u1: 0.73, h: 0.73, style: 'bands', crown: 'setback' },
-      { u0: 0.74, u1: 0.84, h: 0.58, style: 'paired', crown: 'watertower' },
-      { u0: 0.85, u1: 0.97, h: 0.66, style: 'grid', crown: 'step' }
-    ];
+    // 1. Walls & subtle vertical wallpaper stripes
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, 214);
+    wallGrad.addColorStop(0, '#4f3a36');
+    wallGrad.addColorStop(1, '#3b2b29');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, W, 214);
 
-    // 6 distinct sculpted cloud formations at varied speeds & depths
-    const CLOUDS = [
-      { u0: 0.08, v: 0.16, rx: 0.11, ry: 0.065, speed: 0.018, dir: 1, far: true, seed: 301 },
-      { u0: 0.48, v: 0.12, rx: 0.14, ry: 0.075, speed: 0.014, dir: 1, far: true, seed: 302 },
-      { u0: 0.82, v: 0.22, rx: 0.10, ry: 0.060, speed: 0.020, dir: 1, far: true, seed: 303 },
-      { u0: 0.22, v: 0.27, rx: 0.13, ry: 0.070, speed: 0.032, dir: 1, far: false, seed: 304 },
-      { u0: 0.65, v: 0.20, rx: 0.15, ry: 0.080, speed: 0.028, dir: 1, far: false, seed: 305 },
-      { u0: 0.95, v: 0.31, rx: 0.11, ry: 0.060, speed: 0.035, dir: 1, far: false, seed: 306 }
-    ];
-
-    const MOTES = Array.from({ length: 22 }, (_, i) => ({
-      u: Noise.hash2(i, 1, 801),
-      v: Noise.hash2(i, 2, 801),
-      speed: 0.035 + Noise.hash2(i, 3, 801) * 0.04,
-      phase: Noise.hash2(i, 4, 801) * 6.28
-    }));
-
-    const RAIN_DROPS = Array.from({ length: 65 }, (_, i) => ({
-      u: Noise.hash2(i, 1, 412),
-      v: Noise.hash2(i, 2, 412),
-      speed: 0.75 + Noise.hash2(i, 3, 412) * 0.65,
-      len: 2 + (i % 3),
-      near: i % 2 === 0
-    }));
-
-    function buildStaticScene(cols, rows, pal, cycleT) {
-      if (!buf || buf.cols !== cols || buf.rows !== rows) {
-        buf = new RgbBuffer(cols, rows);
-      }
-
-      const winX0 = Math.round(cols * 0.22);
-      const winX1 = Math.round(cols * 0.81);
-      const winY0 = Math.round(rows * 0.07);
-      const winY1 = Math.round(rows * 0.66);
-      const winW = winX1 - winX0;
-      const winH = winY1 - winY0;
-      const mullionX = Math.round((winX0 + winX1) * 0.5);
-      const floorY = Math.round(rows * 0.84);
-
-      const deskLampX = Math.round(cols * 0.91);
-      const deskLampY = Math.round(rows * 0.50);
-      const bedLampX = Math.round(cols * 0.05);
-      const bedLampY = Math.round(rows * 0.54);
-
-      const sunBias = cycleT < 0.58 ? (cycleT / 0.58 - 0.5) * 2.0 : 0.6;
-      const weatherDark = weather === 'rain' ? 0.76 : weather === 'cloudy' ? 0.94 : 1.0;
-
-      // 1. Interior walls & floor with wood grain, dynamic sunbeam, and lamp cones
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < cols; x++) {
-          if (x > winX0 && x < winX1 && y > winY0 && y < winY1) continue;
-          if (y >= floorY) {
-            const grain = Noise.fbm(x * 0.20, y * 0.85, 11) * 0.28;
-            const plank = y === floorY ? 0.12 : (y % 3 === 0 ? 0.22 : 0.55 + grain);
-            const beamShift = sunBias * cols * 0.10;
-            const inBeam = x >= winX0 + beamShift && x <= winX1 + beamShift;
-            const winPatch = inBeam ? Math.max(0, 1 - (y - floorY) / (rows - floorY)) * pal.sunShaft * weatherDark : 0;
-            const dDeskFloor = Math.max(0, 1 - Math.abs(x - deskLampX) / (cols * 0.18)) * pal.lampLight * 0.50;
-            let col = Color.lerp(pal.floor, pal.floorLit, Math.min(1, plank * 0.45 + winPatch * 0.68));
-            col = Color.lerp(col, pal.sunGlow, winPatch * 0.30);
-            col = Color.lerp(col, pal.lampGlow, dDeskFloor);
-            buf.put(x, y, col, L_ROOM, MAT.WOOD);
-          } else {
-            const dyLamp = y - deskLampY;
-            const coneW = dyLamp > 0 ? 4 + dyLamp * 0.58 : 5;
-            const dCone = dyLamp > -3 ? Math.hypot((x - deskLampX) / (coneW * 0.14), dyLamp * 0.44) : 99;
-            const dDesk = Math.hypot((x - deskLampX) * 0.58, y - deskLampY);
-            const dBed = Math.hypot((x - bedLampX) * 0.58, y - bedLampY);
-            const lampW = Math.max(
-              Math.max(0, 1 - dDesk / (rows * 0.48)),
-              Math.max(0, 1 - dCone / (rows * 0.46)) * 1.20,
-              Math.max(0, 1 - dBed / (rows * 0.34)) * 0.85
-            ) * pal.lampLight;
-
-            const dWin = Math.max(0, Math.min(Math.abs(x - winX0), Math.abs(x - winX1))) / (cols * 0.26);
-            const sunW = Math.max(0, 1 - dWin) * (1 - pal.starAmt) * 0.62 * weatherDark;
-            const cornerAO = Math.min(1, y / (rows * 0.14)) * (1 - (Math.abs(x - cols * 0.5) / cols) * 0.45);
-
-            let col = Color.lerp(Color.scale(pal.wall, 0.72 + cornerAO * 0.28), pal.wallLit, sunW);
-            col = Color.lerp(col, pal.lampGlow, Math.min(0.78, lampW * 0.70));
-            buf.put(x, y, col, L_ROOM, MAT.FABRIC);
-          }
-        }
-      }
-
-      // 2. Framed wall prints with bevelled frames & drop shadows
-      const drawFrame = (fx0, fy0, fx1, fy1) => {
-        for (let y = fy0; y <= fy1 + 1; y++) {
-          for (let x = fx0; x <= fx1 + 1; x++) {
-            if (x > fx1 || y > fy1) {
-              buf.blendStatic(x, y, Color.hex('#06070a'), 0.44, L_ROOM, MAT.FABRIC);
-              continue;
-            }
-            const border = x === fx0 || x === fx1 || y === fy0 || y === fy1;
-            const col = border ? pal.woodDark : (y < (fy0 + fy1) * 0.55 ? pal.skyMid : pal.bldgNear);
-            buf.put(x, y, col, L_ROOM, border ? MAT.WOOD : MAT.SOLID);
-          }
-        }
-      };
-      drawFrame(Math.round(cols * 0.02), Math.round(rows * 0.16), Math.round(cols * 0.07), Math.round(rows * 0.34));
-      drawFrame(Math.round(cols * 0.90), Math.round(rows * 0.14), Math.round(cols * 0.97), Math.round(rows * 0.32));
-
-      // 3. Bookshelf + colourful varied books + trailing top vine
-      const bsX0 = Math.round(cols * 0.08);
-      const bsX1 = Math.round(cols * 0.19);
-      const bsY0 = Math.round(rows * 0.14);
-      const bsY1 = Math.round(rows * 0.58);
-      const shelfStep = Math.max(4, Math.floor((bsY1 - bsY0) / 4));
-      const bookCols = [
-        Color.hex('#a84d46'), Color.hex('#49788c'), Color.hex('#b8924f'),
-        Color.hex('#78557d'), Color.hex('#527d58'), Color.hex('#c2764c')
-      ];
-      for (let y = bsY0; y <= bsY1; y++) {
-        const relY = y - bsY0;
-        const isShelf = y === bsY0 || y === bsY1 || relY % shelfStep === 0;
-        const rowInShelf = relY % shelfStep;
-        for (let x = bsX0; x <= bsX1; x++) {
-          if (x === bsX0 || x === bsX1 || isShelf) {
-            const col = x === bsX0 || isShelf ? pal.woodLit : pal.woodDark;
-            buf.put(x, y, Color.lerp(col, pal.wall, 0.20), L_ROOM, MAT.WOOD);
-          } else {
-            const colSeed = Noise.hash2(x, Math.floor(relY / shelfStep), 55);
-            const bookH = colSeed > 0.72 ? 1 : colSeed > 0.35 ? 2 : 0;
-            if (colSeed > 0.16 && rowInShelf >= bookH) {
-              const bc = bookCols[((x * 7 + Math.floor(relY / shelfStep) * 3) % bookCols.length)];
-              const shaded = Color.lerp(bc, pal.wall, pal.starAmt * 0.42);
-              buf.put(x, y, shaded, L_ROOM, MAT.SOLID);
-            } else {
-              buf.put(x, y, Color.scale(pal.woodDark, 0.52), L_ROOM, MAT.WOOD);
-            }
-          }
-        }
-      }
-      const vpX = bsX1 - 2, vpY = bsY0 - 1;
-      for (let dy = -3; dy <= 7; dy++) {
-        for (let dx = -3; dx <= 3; dx++) {
-          const d = Math.hypot(dx * 0.7, dy * 0.45);
-          if (d < 2.8 + Noise.hash2(vpX + dx, vpY + dy, 9) * 1.2 && (dy <= 1 || dx >= 0)) {
-            const c = dy < 0 ? pal.plantLit : pal.plantDark;
-            buf.put(vpX + dx, vpY + dy, c, L_ROOM, MAT.FOLIAGE);
-          }
-        }
-      }
-
-      // 4. Bed, 3 pillows, folded throw blanket, rumpled duvet & bedside lamp
-      const bedX0 = Math.round(cols * 0.02);
-      const bedX1 = Math.round(cols * 0.48);
-      const bedTop = Math.round(rows * 0.69);
-      const bedBot = Math.round(rows * 0.85);
-      buf.put(bedLampX, bedLampY + 2, pal.woodDark, L_ROOM, MAT.WOOD);
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          if (dy === -1 && Math.abs(dx) === 2) continue;
-          const col = pal.lampLight > 0.2 ? pal.lampGlow : pal.pillowLit;
-          buf.put(bedLampX + dx, bedLampY + dy, col, L_ROOM, MAT.GLOW);
-        }
-      }
-      for (let y = bedTop - 5; y <= bedBot; y++) {
-        buf.put(bedX0, y, pal.woodLit, L_ROOM, MAT.WOOD);
-        buf.put(bedX0 + 1, y, pal.woodDark, L_ROOM, MAT.WOOD);
-      }
-      const pilX1 = bedX0 + Math.max(10, Math.round((bedX1 - bedX0) * 0.29));
-      for (let y = bedTop - 3; y <= bedTop + 1; y++) {
-        for (let x = bedX0 + 2; x <= pilX1; x++) {
-          if (y === bedTop - 3 && (x === bedX0 + 2 || x === pilX1)) continue;
-          const vP = (y - (bedTop - 3)) / 4;
-          let col = Color.lerp(pal.pillowLit, pal.pillowDark, vP * 0.82);
-          col = Color.lerp(col, pal.lampGlow, pal.lampLight * 0.30 * (1 - vP));
-          buf.put(x, y, col, L_ROOM, MAT.FABRIC);
-        }
-      }
-      const throwX0 = Math.round(bedX0 + (bedX1 - bedX0) * 0.56);
-      const throwX1 = Math.round(bedX0 + (bedX1 - bedX0) * 0.84);
-      for (let y = bedTop + 1; y <= bedBot; y++) {
-        for (let x = bedX0 + 2; x <= bedX1; x++) {
-          if (y === bedTop + 1 && x <= pilX1) continue;
-          if (y === bedBot) {
-            buf.put(x, y, Color.scale(pal.bedDark, 0.50), L_ROOM, MAT.WOOD);
-            continue;
-          }
-          const vB = (y - bedTop) / (bedBot - bedTop);
-          const uB = (x - bedX0) / (bedX1 - bedX0);
-          const foldN = Noise.fbm(x * 0.14, y * 0.28, 19);
-          const fold = Math.sin(y * 0.72 + foldN * 3.2) * 0.18;
-          const k = Math.max(0, Math.min(1, 0.82 - vB * 0.68 + fold));
-          const inThrow = x >= throwX0 && x <= throwX1 && vB < 0.78;
-          let col = inThrow ? Color.lerp(pal.throwDark, pal.throwLit, k) : Color.lerp(pal.bedDark, pal.bedLit, k);
-          const sunOnBed = Math.max(0, (uB - 0.20) * (1 - vB * 0.65)) * pal.sunShaft * weatherDark;
-          col = Color.lerp(col, pal.sunGlow, sunOnBed * 0.45);
-          buf.put(x, y, col, L_ROOM, MAT.FABRIC);
-        }
-      }
-
-      // 5. Window frame, sill, and draped curtains
-      for (let y = winY0 - 1; y <= winY1 + 1; y++) {
-        for (let x = winX0 - 1; x <= winX1 + 1; x++) {
-          if (x > winX0 && x < winX1 && y > winY0 && y < winY1) continue;
-          const isLit = y === winY1 + 1 || x === winX0 - 1 || y === winY0 - 1;
-          buf.put(x, y, isLit ? pal.woodLit : pal.woodDark, L_CURTAIN, MAT.WOOD);
-        }
-      }
-      for (let y = winY0 + 1; y < winY1; y++) {
-        buf.put(mullionX, y, pal.woodDark, L_CURTAIN, MAT.WOOD);
-      }
-      const baseCW = Math.max(4, Math.round(winW * 0.08));
-      for (let wy = 1; wy < winH; wy++) {
-        const vW = wy / winH;
-        const waist = Math.exp(-Math.pow((vW - 0.58) / 0.14, 2)) * 2.2;
-        const cw = Math.max(2, Math.round(baseCW - waist));
-        for (let wx = 1; wx <= cw; wx++) {
-          const fold = 0.5 + 0.5 * Math.sin(wx * 1.4);
-          const cL = Color.lerp(pal.curtainDark, pal.curtainLit, wx === cw ? 0.95 : fold * 0.75);
-          buf.put(winX0 + wx, winY0 + wy, cL, L_CURTAIN, MAT.FABRIC);
-          buf.put(winX1 - wx, winY0 + wy, cL, L_CURTAIN, MAT.FABRIC);
-        }
-      }
-
-      // 6. Desk, Chair, Monitor, Mug, Stacked Books & Desk Lamp
-      const dX0 = Math.round(cols * 0.56);
-      const dX1 = Math.round(cols * 0.97);
-      const dTop = Math.round(rows * 0.69);
-      const dBot = Math.round(rows * 0.85);
-      for (let x = dX0; x <= dX1; x++) {
-        const lampOnDesk = Math.max(0, 1 - Math.abs(x - deskLampX) / (cols * 0.16)) * pal.lampLight * 0.60;
-        const topCol = Color.lerp(pal.woodLit, pal.lampGlow, lampOnDesk);
-        buf.put(x, dTop, topCol, L_ROOM, MAT.WOOD);
-        buf.put(x, dTop + 1, pal.woodDark, L_ROOM, MAT.WOOD);
-        buf.blendStatic(x, dTop + 2, Color.hex('#07080c'), 0.45, L_ROOM, MAT.FABRIC);
-      }
-      for (let y = dTop + 2; y <= dBot; y++) {
-        buf.put(dX0 + 1, y, pal.woodDark, L_ROOM, MAT.WOOD);
-        buf.put(dX1 - 1, y, pal.woodDark, L_ROOM, MAT.WOOD);
-      }
-      // Chair back
-      const chX0 = Math.round(cols * 0.57);
-      const chX1 = Math.round(cols * 0.64);
-      for (let y = dTop - 8; y <= dBot; y++) {
-        for (let x = chX0; x <= chX1; x++) {
-          if (y < dTop || x === chX0 || x === chX1) {
-            buf.put(x, y, Color.scale(pal.woodDark, 0.85), L_ROOM, MAT.FABRIC);
-          }
-        }
-      }
-      // Monitor
-      const mX0 = Math.round(cols * 0.68);
-      const mX1 = Math.round(cols * 0.84);
-      const mY0 = Math.round(rows * 0.50);
-      const mY1 = dTop - 2;
-      for (let y = mY0; y <= mY1; y++) {
-        for (let x = mX0; x <= mX1; x++) {
-          const border = x === mX0 || x === mX1 || y === mY0 || y === mY1;
-          if (border) {
-            buf.put(x, y, Color.scale(pal.bldgNear, 0.85), L_ROOM, MAT.SOLID);
-          } else {
-            const relY = y - mY0, relX = x - mX0;
-            const lineLen = 4 + Math.floor(Noise.hash2(relY, 1, 61) * (mX1 - mX0 - 7));
-            const isCode = relY % 2 === 1 && relX >= 2 && relX <= lineLen;
-            buf.put(x, y, isCode ? pal.screen : Color.scale(pal.bldgNear, 0.60), L_ROOM, MAT.SOLID);
-          }
-        }
-      }
-      const mMid = Math.round((mX0 + mX1) * 0.5);
-      buf.put(mMid, mY1 + 1, pal.woodDark, L_ROOM, MAT.SOLID);
-      for (let x = mMid - 3; x <= mMid + 3; x++) buf.put(x, dTop - 1, pal.woodDark, L_ROOM, MAT.SOLID);
-      // Stacked books & Mug
-      for (let x = dX0 + 9; x <= dX0 + 13; x++) {
-        buf.put(x, dTop - 1, Color.hex('#49788c'), L_ROOM, MAT.SOLID);
-        buf.put(x, dTop - 2, Color.hex('#c2764c'), L_ROOM, MAT.SOLID);
-      }
-      const mugX = mX0 - 4;
-      for (let y = dTop - 2; y <= dTop - 1; y++) {
-        buf.put(mugX, y, pal.pillowLit, L_ROOM, MAT.SOLID);
-        buf.put(mugX + 1, y, pal.pillowLit, L_ROOM, MAT.SOLID);
-      }
-      // Desk Lamp
-      for (let x = deskLampX - 2; x <= deskLampX + 2; x++) buf.put(x, dTop - 1, pal.woodDark, L_ROOM, MAT.SOLID);
-      for (let y = deskLampY + 2; y < dTop - 1; y++) buf.put(deskLampX + 1, y, pal.woodLit, L_ROOM, MAT.SOLID);
-      for (let dx = -2; dx <= 1; dx++) buf.put(deskLampX + dx, deskLampY, pal.woodLit, L_ROOM, MAT.SOLID);
-      for (let dx = -2; dx <= 0; dx++) {
-        buf.put(deskLampX + dx, deskLampY + 1, pal.lampLight > 0.2 ? pal.lampGlow : pal.pillowLit, L_ROOM, MAT.GLOW);
-      }
-
-      // 7. Exterior Sky & 3-Plane Dense Urban Skyline (layers 0..3)
-      const windowCells = [];
-      for (let wy = 1; wy < winH; wy++) {
-        const vFromTop = wy / winH;
-        const vFromBot = 1 - vFromTop;
-        let skyCol = Color.mix3(pal.skyTop, pal.skyMid, pal.skyBot, vFromTop);
-        if (weather === 'rain') skyCol = Color.lerp(skyCol, Color.hex('#3b4659'), 0.42);
-        for (let wx = 1; wx < winW; wx++) {
-          const x = winX0 + wx;
-          const y = winY0 + wy;
-          if (buf.staticLayer[y * cols + x] >= L_CURTAIN) continue;
-
-          const u = wx / winW;
-          let placed = false;
-
-          // Near skyscrapers
-          for (let i = 0; i < NEAR_BUILDINGS.length; i++) {
-            const b = NEAR_BUILDINGS[i];
-            if (u < b.u0 || u > b.u1) continue;
-            const bMid = (b.u0 + b.u1) * 0.5;
-            const bHalf = (b.u1 - b.u0) * 0.5;
-            const distC = Math.abs(u - bMid) / bHalf;
-            let effH = b.h;
-            if ((b.crown === 'setback' || b.crown === 'step') && distC > 0.55) effH -= 0.08;
-            if (b.crown === 'slant') effH -= (u - b.u0) * 0.52;
-
-            if (vFromBot <= effH) {
-              const localX = wx - Math.round(b.u0 * winW);
-              const isEdge = u - b.u0 < 0.008 || vFromBot > effH - 0.028;
-              let winSlot = false;
-              if (!isEdge) {
-                if (b.style === 'bands') winSlot = wy % 2 === 1 && localX % 2 === 1;
-                else if (b.style === 'paired') winSlot = wy % 3 !== 0 && (localX % 4 === 1 || localX % 4 === 2);
-                else if (b.style === 'tall') winSlot = wy % 2 === 0 && localX % 3 === 1;
-                else winSlot = wy % 2 === 1 && localX % 3 !== 0;
-              }
-              if (winSlot) {
-                const floorSeed = Noise.hash2(i, Math.floor(wy / 2), 200);
-                const cellSeed = Noise.hash2(wx, wy, 42 + i);
-                const thresh = floorSeed * 0.42 + cellSeed * 0.58;
-                buf.put(x, y, pal.winDark, L_NEAR, MAT.BUILDING);
-                windowCells.push({ x, y, thresh, cellSeed });
-              } else {
-                const roofFade = Math.max(0, 1 - (effH - vFromBot) / 0.45);
-                const baseCol = isEdge ? pal.bldgNearLit : Color.lerp(pal.bldgNear, pal.bldgNearLit, roofFade * 0.34);
-                buf.put(x, y, baseCol, L_NEAR, MAT.BUILDING);
-              }
-              placed = true;
-              break;
-            } else if (b.crown === 'spire' && distC < 0.08 && vFromBot <= b.h + 0.11) {
-              buf.put(x, y, pal.bldgNearLit, L_NEAR, MAT.BUILDING);
-              placed = true;
-              break;
-            } else if (b.crown === 'watertower' && distC < 0.34 && vFromBot <= b.h + 0.07) {
-              buf.put(x, y, pal.bldgNearLit, L_NEAR, MAT.BUILDING);
-              placed = true;
-              break;
-            } else if (b.crown === 'hvac' && distC < 0.25 && vFromBot <= b.h + 0.03) {
-              buf.put(x, y, pal.bldgNearLit, L_NEAR, MAT.BUILDING);
-              placed = true;
-              break;
-            }
-          }
-          if (placed) continue;
-
-          // Midground skyline
-          for (let i = 0; i < MID_BUILDINGS.length; i++) {
-            const b = MID_BUILDINGS[i];
-            if (u < b.u0 || u > b.u1) continue;
-            const bMid = (b.u0 + b.u1) * 0.5;
-            const bHalf = (b.u1 - b.u0) * 0.5;
-            const distC = Math.abs(u - bMid) / bHalf;
-            let effH = b.h;
-            if (b.crown === 'step' && distC > 0.55) effH -= 0.07;
-            if (b.crown === 'dome') effH -= distC * distC * 0.08;
-            if (b.crown === 'slant') effH -= (b.u1 - u) * 0.35;
-            if (vFromBot <= effH) {
-              const isTop = vFromBot > effH - 0.025;
-              const haze = Math.max(0, 1 - vFromBot / 0.70) * pal.hazeAmt * 0.6;
-              let mCol = isTop ? pal.bldgMidLit : pal.bldgMid;
-              mCol = Color.lerp(mCol, pal.skyBot, haze);
-              buf.put(x, y, mCol, L_MID, MAT.BUILDING);
-              placed = true;
-              break;
-            } else if (b.crown === 'spire' && distC < 0.08 && vFromBot <= effH + 0.08) {
-              buf.put(x, y, pal.bldgMidLit, L_MID, MAT.BUILDING);
-              placed = true;
-              break;
-            }
-          }
-          if (placed) continue;
-
-          // Far skyline
-          for (let i = 0; i < FAR_BUILDINGS.length; i++) {
-            const b = FAR_BUILDINGS[i];
-            if (u < b.u0 || u > b.u1) continue;
-            const bMid = (b.u0 + b.u1) * 0.5;
-            const distC = Math.abs(u - bMid) / ((b.u1 - b.u0) * 0.5);
-            let effH = b.h;
-            if (b.crown === 'step' && distC > 0.55) effH -= 0.07;
-            if (b.crown === 'dome') effH -= distC * distC * 0.07;
-            if (b.crown === 'slant') effH -= (b.u1 - u) * 0.35;
-            if (vFromBot <= effH) {
-              const isTop = vFromBot > effH - 0.025;
-              const haze = Math.max(0, 1 - vFromBot / 0.65) * pal.hazeAmt;
-              let fCol = isTop ? pal.bldgFarLit : pal.bldgFar;
-              fCol = Color.lerp(fCol, pal.skyBot, haze);
-              buf.put(x, y, fCol, L_FAR, MAT.BUILDING);
-              placed = true;
-              break;
-            }
-          }
-          if (placed) continue;
-
-          buf.put(x, y, skyCol, L_SKY, MAT.SKY);
-        }
-      }
-
-      geo = { winX0, winX1, winY0, winY1, winW, winH, floorY, windowCells };
+    ctx.fillStyle = 'rgba(255, 225, 195, 0.03)';
+    for (let x = 0; x < W; x += 12) {
+      ctx.fillRect(x, 0, 4, 214);
     }
 
-    const renderer = new AsciiRenderer(canvas, {
-      targetCols: options.targetCols ?? 200,
-      minCols: options.minCols ?? 84,
-      maxCols: options.maxCols ?? 240,
-      fps: options.fps ?? 15,
-      bgColor: Color.hex('#0d0f17'),
-      onResize(cols, rows) {
-        lastQuantT = -1;
-        const cycleT = ((options.timeOffset || 0) % CYCLE_SECONDS) / CYCLE_SECONDS;
-        buildStaticScene(cols, rows, lerpState(cycleT), cycleT);
-      },
-      onRender(r, dt, elapsed) {
-        if (!buf || !geo) return;
-        const cycleT = (((elapsed * cycleSpeed) + (options.timeOffset || 0)) % CYCLE_SECONDS) / CYCLE_SECONDS;
-        const quantT = Math.floor(cycleT * 120);
-        const pal = lerpState(cycleT);
-        if (quantT !== lastQuantT) {
-          lastQuantT = quantT;
-          buildStaticScene(r.cols, r.rows, pal, cycleT);
-        }
+    // Ceiling molding & baseboard
+    ctx.fillStyle = '#2d1f1d';
+    ctx.fillRect(0, 0, W, 8);
+    ctx.fillStyle = '#5e453d';
+    ctx.fillRect(0, 8, W, 2);
+    ctx.fillStyle = '#2a1d19';
+    ctx.fillRect(0, 206, W, 8);
+    ctx.fillStyle = '#543c32';
+    ctx.fillRect(0, 206, W, 2);
 
-        buf.beginFrame();
-        const { winX0, winY0, winW, winH, floorY, windowCells } = geo;
-        const tAnim = elapsed * animSpeed;
-
-        // 1. Sun & Moon (peaking clearly above buildings) + Twinkling Stars
-        const sunProgress = cycleT / 0.58;
-        const sunVisible = cycleT < 0.58 && weather !== 'rain';
-        const sunX = winX0 + Math.round((0.14 + sunProgress * 0.72) * winW);
-        const sunY = winY0 + Math.round((0.54 - Math.sin(sunProgress * Math.PI) * 0.40) * winH);
-
-        const moonProgress = Math.max(0, (cycleT - 0.50) / 0.50);
-        const moonVisible = cycleT >= 0.50;
-        const moonX = winX0 + Math.round((0.28 + moonProgress * 0.58) * winW);
-        const moonY = winY0 + Math.round((0.48 - Math.sin(moonProgress * Math.PI) * 0.34) * winH);
-
-        for (let wy = 1; wy < winH; wy++) {
-          for (let wx = 1; wx < winW; wx++) {
-            const x = winX0 + wx;
-            const y = winY0 + wy;
-            if (buf.layer[y * r.cols + x] !== L_SKY) continue;
-
-            if (sunVisible) {
-              const dS = Math.hypot((x - sunX) * 0.62, y - sunY);
-              if (dS < 3.4) {
-                buf.add(x, y, pal.sunCore, 1, L_SKY, MAT.GLOW);
-                continue;
-              } else if (dS < 15) {
-                buf.add(x, y, pal.sunGlow, (1 - dS / 15) * 0.68, L_SKY, MAT.SKY);
-              }
-            }
-            if (moonVisible) {
-              const dM = Math.hypot((x - moonX) * 0.62, y - moonY);
-              if (dM < 2.2) {
-                buf.add(x, y, pal.moon, 1, L_SKY, MAT.GLOW);
-                continue;
-              } else if (dM < 8 && pal.starAmt > 0.2) {
-                buf.add(x, y, pal.star, (1 - dM / 8) * 0.38 * pal.starAmt, L_SKY, MAT.SKY);
-              }
-            }
-
-            if (pal.starAmt > 0.08 && weather !== 'rain' && Noise.hash2(wx, wy, 777) > 0.986) {
-              const tw = 0.55 + 0.45 * Math.sin(tAnim * 1.4 + wx * 0.7 + wy * 1.3);
-              buf.add(x, y, pal.star, pal.starAmt * tw, L_SKY, MAT.GLOW);
-            }
-          }
-        }
-
-        // 2. Distinct Sculpted Multi-Lobe Cloud Formations (visibly drifting across sky)
-        if (weather !== 'clear') {
-          const cloudCount = weather === 'rain' ? CLOUDS.length : CLOUDS.length;
-          for (let c = 0; c < cloudCount; c++) {
-            const cl = CLOUDS[c];
-            const cu = ((cl.u0 + tAnim * cl.speed * cl.dir) % 1.32) - 0.16;
-            const cx = winX0 + cu * winW;
-            const cy = winY0 + cl.v * winH;
-            const rx = cl.rx * winW;
-            const ry = cl.ry * winH;
-            const x0 = Math.max(winX0 + 1, Math.floor(cx - rx * 1.3));
-            const x1 = Math.min(winX0 + winW - 1, Math.ceil(cx + rx * 1.3));
-            const y0 = Math.max(winY0 + 1, Math.floor(cy - ry * 1.3));
-            const y1 = Math.min(winY0 + Math.round(winH * 0.55), Math.ceil(cy + ry * 1.3));
-
-            for (let y = y0; y <= y1; y++) {
-              for (let x = x0; x <= x1; x++) {
-                if (buf.layer[y * r.cols + x] !== L_SKY) continue;
-                const dx = (x - cx) / rx;
-                const dy = (y - cy) / ry;
-                const n = Noise.fbm(x * 0.16 + c * 3.1, y * 0.25, cl.seed);
-                const d = Math.hypot(dx, dy) - (n - 0.5) * 0.55;
-                if (d < 0.92) {
-                  const shade = Math.max(0, Math.min(1, 0.72 - dy * 0.5 + (n - 0.5) * 0.4));
-                  let cCol = Color.lerp(pal.cloudDark, pal.cloudLit, shade);
-                  if (weather === 'rain') cCol = Color.lerp(cCol, Color.hex('#364154'), 0.48);
-                  const alpha = Math.min(0.88, (0.92 - d) * (cl.far ? 1.2 : 1.5));
-                  buf.add(x, y, cCol, alpha, L_SKY, MAT.CLOUD);
-                }
-              }
-            }
-          }
-        }
-
-        // 3. Occasional Shooting Star at Night
-        if (pal.starAmt > 0.65 && weather !== 'rain') {
-          const sCycle = (tAnim * 0.08) % 1;
-          if (sCycle < 0.14) {
-            const prog = sCycle / 0.14;
-            const sx = winX0 + Math.round((0.18 + prog * 0.34) * winW);
-            const sy = winY0 + Math.round((0.08 + prog * 0.18) * winH);
-            for (let k = 0; k < 4; k++) {
-              buf.add(sx - k * 2, sy - k, pal.star, (1 - k * 0.22) * pal.starAmt, L_SKY, MAT.GLOW);
-            }
-          }
-        }
-
-        // 4. Distant Birds (Day/Evening) + Distant Moving Aviation Light (Night)
-        if (pal.starAmt < 0.5 && weather !== 'rain') {
-          for (let b = 0; b < 2; b++) {
-            const bProg = ((tAnim * 0.045 + b * 0.48) % 1.3) - 0.15;
-            if (bProg >= 0 && bProg <= 1) {
-              const bx = winX0 + Math.round(bProg * winW);
-              const by = winY0 + Math.round(winH * (0.22 + b * 0.11) + Math.sin(tAnim * 2.2 + b) * 1.2);
-              const flap = Math.sin(tAnim * 5.8 + b * 2) > 0 ? -1 : 1;
-              if (bx > winX0 + 2 && bx < winX0 + winW - 2) {
-                buf.add(bx, by, pal.bldgFar, 0.9, L_FAR, MAT.SOLID);
-                buf.add(bx - 1, by + flap, pal.bldgFar, 0.85, L_FAR, MAT.SOLID);
-                buf.add(bx + 1, by + flap, pal.bldgFar, 0.85, L_FAR, MAT.SOLID);
-              }
-            }
-          }
-        } else if (pal.starAmt >= 0.5) {
-          const pProg = (tAnim * 0.035) % 1.2 - 0.1;
-          if (pProg >= 0 && pProg <= 1) {
-            const px = winX0 + Math.round(pProg * winW);
-            const py = winY0 + Math.round(winH * 0.15);
-            const blink = Math.sin(tAnim * 4.5) > 0.2;
-            buf.add(px, py, blink ? Color.hex('#ff6b6b') : pal.star, 0.95, L_FAR, MAT.GLOW);
-          }
-        }
-
-        // 5. Progressive + Occasional Dynamic Building Window Lights
-        const nightPhase = Math.floor(tAnim * 0.20);
-        for (let i = 0; i < windowCells.length; i++) {
-          const wc = windowCells[i];
-          const toggle = pal.winLitAmt > 0.7 && wc.cellSeed > 0.70 && wc.cellSeed < 0.85
-            ? (Noise.hash2(wc.x, nightPhase, 991) > 0.45 ? 0.25 : -0.25)
-            : 0;
-          if (wc.thresh + toggle < pal.winLitAmt) {
-            let litCol = pal.winLit;
-            if (pal.winLitAmt > 0.25) {
-              litCol = wc.cellSeed > 0.86
-                ? Color.lerp(pal.winLit, Color.hex('#9ec4e6'), 0.65)
-                : wc.cellSeed < 0.22
-                ? Color.lerp(pal.winLit, Color.hex('#fff0c4'), 0.45)
-                : pal.winLit;
-            }
-            buf.add(wc.x, wc.y, litCol, 1, L_NEAR, MAT.WINDOW);
-          }
-        }
-
-        // 6. Optional Rain Weather Streaks inside Window
-        if (weather === 'rain') {
-          for (let i = 0; i < RAIN_DROPS.length; i++) {
-            const rd = RAIN_DROPS[i];
-            const ry = winY0 + Math.round(((rd.v + tAnim * rd.speed) % 1) * winH);
-            const rx = winX0 + Math.round(((rd.u - tAnim * rd.speed * 0.18 + 10) % 1) * winW);
-            const col = rd.near ? Color.hex('#a8c4e0') : Color.hex('#68809c');
-            for (let k = 0; k < rd.len; k++) {
-              buf.add(rx + Math.round(k * 0.3), ry - k, col, rd.near ? 0.65 : 0.4, L_NEAR, MAT.WATER);
-            }
-          }
-        }
-
-        // 7. Gentle Sill-Plant Leaf Sway + Diagonal Glass Sheen + Dust Motes
-        const sway = Math.round(Math.sin(tAnim * 1.4) * 0.6);
-        for (const pxNorm of [0.34, 0.65]) {
-          const px = Math.round(r.cols * pxNorm);
-          const py = winY0 + winH - 1;
-          for (let dy = -2; dy <= 0; dy++) {
-            const w = dy === -2 ? 2 : 1;
-            for (let dx = -w; dx <= w; dx++) {
-              buf.add(px + dx, py + dy, pal.pot, 1, L_CURTAIN, MAT.WOOD);
-            }
-          }
-          for (let dy = -6; dy <= -3; dy++) {
-            const sOff = dy <= -5 ? sway : 0;
-            for (let dx = -4; dx <= 4; dx++) {
-              const d = Math.hypot(dx * 0.6, dy + 4.5);
-              if (d < 2.2 + Noise.hash2(px + dx, dy, 13) * 0.9) {
-                buf.add(px + dx + sOff, py + dy, dy < -4 ? pal.plantLit : pal.plantDark, 1, L_CURTAIN, MAT.FOLIAGE);
-              }
-            }
-          }
-        }
-
-        if (pal.sunShaft > 0.15) {
-          for (let i = 0; i < MOTES.length; i++) {
-            const m = MOTES[i];
-            const mx = winX0 + Math.round(((m.u + Math.sin(tAnim * 0.5 + m.phase) * 0.05 + 1) % 1) * winW);
-            const my = Math.round((winY0 + winH * 0.35) + ((m.v + tAnim * m.speed * 0.35) % 1) * (floorY - winY0));
-            if (my < floorY) {
-              buf.add(mx, my, pal.sunCore, pal.sunShaft * 0.42, L_ROOM, MAT.GLOW);
-            }
-          }
-        }
-
-        buf.renderTo(r, { ditherStrength: 10, glyphContrast: 0.16 });
+    // 2. Wood plank floor
+    Art.drawWoodPanel(ctx, 0, 214, W, H - 214, Color.hex('#362318'), Color.hex('#5c3e2b'), true, 77);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let y = 214; y < H; y += 11) {
+      ctx.fillRect(0, y, W, 1);
+    }
+    const rFloor = Noise.rng(801);
+    for (let y = 214, row = 0; y < H; y += 11, row++) {
+      let x = (row % 2) * 28;
+      while (x < W) {
+        ctx.fillRect(x, y, 1, 11);
+        x += 48 + Math.floor(rFloor() * 24);
       }
-    });
+    }
 
-    return renderer;
+    // Woven rug under bed/desk
+    ctx.fillStyle = '#4f353d';
+    ctx.fillRect(108, 224, 212, 34);
+    ctx.fillStyle = '#734f57';
+    ctx.fillRect(112, 227, 204, 28);
+    ctx.fillStyle = '#99706d';
+    ctx.fillRect(114, 229, 200, 2);
+    ctx.fillRect(114, 251, 200, 2);
+
+    // 3. Punch clean transparent window opening BEFORE drawing frame & mullions
+    ctx.clearRect(WIN.x, WIN.y, WIN.w, WIN.h);
+
+    // 4. Window outer frame, mullions & sill
+    const woodDark = Color.hex('#3d271a');
+    const woodLit = Color.hex('#785038');
+    // Outer trim
+    Art.drawWoodPanel(ctx, WIN.x - 6, WIN.y - 6, WIN.w + 12, 6, woodDark, woodLit, true, 1);
+    Art.drawWoodPanel(ctx, WIN.x - 6, WIN.y, 6, WIN.h, woodDark, woodLit, false, 2);
+    Art.drawWoodPanel(ctx, WIN.x + WIN.w, WIN.y, 6, WIN.h, woodDark, woodLit, false, 3);
+    // Inner mullions (3 panes: left 132..178, center 182..298, right 302..348)
+    Art.drawWoodPanel(ctx, 178, WIN.y, 4, WIN.h, woodDark, woodLit, false, 4);
+    Art.drawWoodPanel(ctx, 298, WIN.y, 4, WIN.h, woodDark, woodLit, false, 5);
+    // Horizontal lower transoms on side panes
+    ctx.fillStyle = '#4a3021';
+    ctx.fillRect(WIN.x, 128, 46, 3);
+    ctx.fillRect(302, 128, 46, 3);
+    // Sill
+    Art.drawWoodPanel(ctx, WIN.x - 10, WIN.y + WIN.h, WIN.w + 20, 6, woodDark, Color.hex('#8f6246'), true, 6);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(WIN.x - 8, WIN.y + WIN.h + 6, WIN.w + 16, 3);
+
+    // Window plants on sill
+    function drawPotPlant(px, py, scale, seed) {
+      ctx.fillStyle = '#9c5439';
+      ctx.fillRect(px - 5, py - 8, 10, 8);
+      ctx.fillStyle = '#bd6c4a';
+      ctx.fillRect(px - 6, py - 10, 12, 3);
+      Art.drawFoliageCluster(ctx, px, py - 13, 8 * scale, 6 * scale,
+        Color.hex('#224729'), Color.hex('#3f7a43'), Color.hex('#73b360'), seed);
+    }
+    drawPotPlant(156, WIN.y + WIN.h, 1.0, 41);
+    drawPotPlant(322, WIN.y + WIN.h, 0.9, 42);
+
+    // Curtain rod & pleated curtains
+    ctx.fillStyle = '#241814';
+    ctx.fillRect(110, 16, 260, 3);
+    ctx.fillStyle = '#6b4f3d';
+    ctx.fillRect(110, 16, 260, 1);
+    ctx.fillRect(108, 15, 3, 5);
+    ctx.fillRect(369, 15, 3, 5);
+
+    function drawCurtain(cx, cw, flip) {
+      for (let i = 0; i < cw; i++) {
+        const pleat = Math.sin((i / cw) * Math.PI * 5);
+        const shade = pleat > 0.2 ? '#735454' : (pleat < -0.2 ? '#3d2a2d' : '#573d40');
+        ctx.fillStyle = shade;
+        ctx.fillRect(cx + i, 18, 1, 176);
+      }
+      // Rim highlight facing window
+      ctx.fillStyle = 'rgba(255, 218, 185, 0.16)';
+      ctx.fillRect(flip ? cx : cx + cw - 2, 18, 2, 176);
+    }
+    drawCurtain(114, 22, false);
+    drawCurtain(344, 22, true);
+
+    // 5. Framed Wall Prints
+    function drawFrame(fx, fy, fw, fh, skyC, hillC) {
+      ctx.fillStyle = '#2b1c15';
+      ctx.fillRect(fx, fy, fw, fh);
+      ctx.fillStyle = '#ded4c3';
+      ctx.fillRect(fx + 2, fy + 2, fw - 4, fh - 4);
+      ctx.fillStyle = skyC;
+      ctx.fillRect(fx + 4, fy + 4, fw - 8, fh - 12);
+      ctx.fillStyle = hillC;
+      ctx.fillRect(fx + 4, fy + fh - 10, fw - 8, 6);
+    }
+    drawFrame(14, 38, 28, 36, '#d98a6c', '#3d3352');
+    drawFrame(386, 40, 32, 40, '#6a9ec4', '#2d4759');
+    drawFrame(426, 46, 24, 30, '#e3b87b', '#5c4238');
+
+    // 6. Bookshelf (Left wall x: 30..104, y: 80..216)
+    const bx = 30, by = 82, bw = 74, bh = 132;
+    Art.drawWoodPanel(ctx, bx, by, bw, bh, Color.hex('#362116'), Color.hex('#6e4630'), false, 19);
+    const bookColors = ['#b84a42', '#4c759c', '#d19843', '#4e805b', '#7f5487', '#c76c44', '#5c667a'];
+    const rBook = Noise.rng(305);
+    for (let s = 0; s < 4; s++) {
+      const sy = by + 6 + s * 31;
+      ctx.fillStyle = '#24150e';
+      ctx.fillRect(bx + 4, sy, bw - 8, 25);
+      ctx.fillStyle = '#633f2b';
+      ctx.fillRect(bx + 3, sy + 25, bw - 6, 3);
+      let curX = bx + 6;
+      while (curX < bx + bw - 10) {
+        const bkW = 3 + Math.floor(rBook() * 4);
+        const bkH = 14 + Math.floor(rBook() * 9);
+        const col = bookColors[Math.floor(rBook() * bookColors.length)];
+        ctx.fillStyle = col;
+        ctx.fillRect(curX, sy + 25 - bkH, bkW, bkH);
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(curX, sy + 25 - bkH, 1, bkH);
+        curX += bkW + 1;
+        if (rBook() > 0.85) curX += 4;
+      }
+    }
+    // Trailing pothos plant on top of bookshelf
+    ctx.fillStyle = '#995238';
+    ctx.fillRect(bx + 46, by - 9, 14, 9);
+    Art.drawFoliageCluster(ctx, bx + 53, by - 14, 15, 9,
+      Color.hex('#1f4526'), Color.hex('#3a753f'), Color.hex('#6db05b'), 55);
+    // Hanging vine tendrils
+    ctx.fillStyle = '#3a753f';
+    for (let v = 0; v < 5; v++) {
+      const vy = by - 4 + v * 5;
+      ctx.fillRect(bx + 62 + (v % 2) * 2, vy, 3, 3);
+    }
+
+    // Bedside wall sconce (above headboard)
+    ctx.fillStyle = '#5c4235';
+    ctx.fillRect(108, 142, 4, 8);
+    ctx.fillStyle = '#e8c48e';
+    ctx.fillRect(105, 134, 10, 8);
+
+    // 7. Cozy Bed (x: 92..246, y: 184..252)
+    // Headboard
+    Art.drawWoodPanel(ctx, 92, 166, 12, 84, Color.hex('#3b2316'), Color.hex('#784d34'), false, 60);
+    // Pillows
+    ctx.fillStyle = '#d6cfc4';
+    ctx.fillRect(104, 178, 28, 14);
+    ctx.fillStyle = '#b5ab9e';
+    ctx.fillRect(104, 187, 28, 5);
+    ctx.fillStyle = '#c49078';
+    ctx.fillRect(124, 180, 16, 12);
+    // Mattress & Duvet
+    ctx.fillStyle = '#7c8ca3';
+    ctx.fillRect(104, 192, 140, 42);
+    // Folded duvet cuff
+    ctx.fillStyle = '#b8c3d1';
+    ctx.fillRect(132, 192, 22, 38);
+    // Knit throw blanket at foot of bed
+    ctx.fillStyle = '#6b473b';
+    ctx.fillRect(198, 192, 46, 42);
+    ctx.fillStyle = '#8a5d4e';
+    for (let tx = 200; tx < 242; tx += 4) {
+      ctx.fillRect(tx, 194, 2, 38);
+    }
+    // Bed frame rail & legs
+    Art.drawWoodPanel(ctx, 92, 232, 154, 10, Color.hex('#3b2316'), Color.hex('#70462e'), true, 61);
+    ctx.fillStyle = '#2b180e';
+    ctx.fillRect(94, 242, 6, 10);
+    ctx.fillRect(238, 242, 6, 10);
+
+    // 8. Desk, Monitor, Chair, Lamp & Mug (x: 268..458, y: 170..254)
+    // Desk top & drawers
+    Art.drawWoodPanel(ctx, 268, 194, 188, 9, Color.hex('#472c1c'), Color.hex('#8f5d3e'), true, 70);
+    Art.drawWoodPanel(ctx, 272, 203, 8, 49, Color.hex('#362014'), Color.hex('#633e29'), false, 71);
+    Art.drawWoodPanel(ctx, 410, 203, 42, 49, Color.hex('#362014'), Color.hex('#633e29'), false, 72);
+    // Drawer fronts & handles
+    for (let d = 0; d < 3; d++) {
+      const dy = 206 + d * 14;
+      ctx.fillStyle = '#29170e';
+      ctx.fillRect(413, dy, 36, 12);
+      ctx.fillStyle = '#5c3925';
+      ctx.fillRect(414, dy + 1, 34, 10);
+      ctx.fillStyle = '#cfa778';
+      ctx.fillRect(427, dy + 5, 8, 2);
+    }
+    // PC Tower on lower shelf
+    ctx.fillStyle = '#1b1e29';
+    ctx.fillRect(286, 216, 22, 32);
+    ctx.fillStyle = '#2d3345';
+    ctx.fillRect(288, 218, 18, 28);
+    ctx.fillStyle = '#4de8c1';
+    ctx.fillRect(291, 222, 3, 2);
+
+    // Monitor
+    ctx.fillStyle = '#1d202b';
+    ctx.fillRect(362, 188, 16, 6);
+    ctx.fillRect(368, 180, 4, 8);
+    ctx.fillStyle = '#181b24';
+    ctx.fillRect(334, 140, 72, 44);
+    ctx.fillStyle = '#2b3040';
+    ctx.fillRect(336, 142, 68, 40);
+
+    // Keyboard & mouse
+    ctx.fillStyle = '#272a36';
+    ctx.fillRect(344, 191, 38, 3);
+    ctx.fillStyle = '#383d4d';
+    ctx.fillRect(388, 191, 8, 3);
+
+    // Coffee mug
+    ctx.fillStyle = '#d9c5b2';
+    ctx.fillRect(416, 185, 8, 9);
+    ctx.fillStyle = '#a8917d';
+    ctx.fillRect(424, 187, 3, 5);
+
+    // Desk lamp base & articulated arm
+    ctx.fillStyle = '#383842';
+    ctx.fillRect(306, 190, 14, 4);
+    ctx.strokeStyle = '#595a69';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(313, 190);
+    ctx.lineTo(304, 172);
+    ctx.lineTo(318, 158);
+    ctx.stroke();
+    ctx.fillStyle = '#c47b47';
+    ctx.beginPath();
+    ctx.moveTo(314, 154);
+    ctx.lineTo(327, 161);
+    ctx.lineTo(323, 168);
+    ctx.lineTo(311, 161);
+    ctx.closePath();
+    ctx.fill();
+
+    // Desk plant (far right)
+    drawPotPlant(442, 194, 0.95, 43);
+
+    // Chair (in front of desk)
+    ctx.fillStyle = '#1f212b';
+    ctx.fillRect(338, 228, 4, 24);
+    ctx.fillRect(364, 228, 4, 24);
+    ctx.fillStyle = '#3a2c29';
+    ctx.fillRect(334, 224, 38, 5);
+    ctx.fillStyle = '#4f3b36';
+    ctx.fillRect(334, 192, 26, 26);
+    ctx.fillStyle = '#302421';
+    ctx.fillRect(336, 218, 4, 6);
+    ctx.fillRect(354, 218, 4, 6);
+
+    return surf;
   }
 
-  global.LivingASCII.createCityScene = createCityScene;
+  function drawCityWindow(eng, dt, elapsed, entities, roomCache, halftone) {
+    const ctx = eng.buffer.ctx;
+    const tNorm = ((elapsed % CYCLE_SEC) + CYCLE_SEC) % CYCLE_SEC / CYCLE_SEC;
+    const ph = samplePhase(tNorm);
+
+    // ---------------------------------------------------------
+    // 1. OUTDOOR WINDOW LAYER (Clipped to WIN)
+    // ---------------------------------------------------------
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(WIN.x, WIN.y, WIN.w, WIN.h);
+    ctx.clip();
+
+    // Sky gradient
+    const skyG = ctx.createLinearGradient(0, WIN.y, 0, WIN.y + WIN.h);
+    skyG.addColorStop(0, Color.css(ph.skyTop));
+    skyG.addColorStop(0.55, Color.css(ph.skyMid));
+    skyG.addColorStop(1, Color.css(ph.skyBot));
+    ctx.fillStyle = skyG;
+    ctx.fillRect(WIN.x, WIN.y, WIN.w, WIN.h);
+
+    // Stars & shooting star at dusk/night
+    if (ph.starAmt > 0.02) {
+      for (let i = 0; i < entities.stars.length; i++) {
+        const st = entities.stars[i];
+        const tw = 0.45 + 0.55 * Math.sin(elapsed * st.speed + st.phase);
+        ctx.globalAlpha = ph.starAmt * tw;
+        ctx.fillStyle = st.tint;
+        ctx.fillRect(st.x, st.y, 1, 1);
+        if (st.big && tw > 0.75) {
+          ctx.fillRect(st.x - 1, st.y, 3, 1);
+          ctx.fillRect(st.x, st.y - 1, 1, 3);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // Periodic shooting star
+      const sCycle = elapsed % 14;
+      if (sCycle < 0.9 && ph.starAmt > 0.5) {
+        const p = sCycle / 0.9;
+        const sx = WIN.x + 40 + p * 120;
+        const sy = WIN.y + 12 + p * 44;
+        ctx.strokeStyle = `rgba(255, 245, 210, ${(1 - p) * ph.starAmt})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 18, sy - 7);
+        ctx.stroke();
+      }
+    }
+
+    // Sun (tNorm 0.0 -> 0.56) or Moon (tNorm 0.56 -> 1.0)
+    if (tNorm < 0.58) {
+      const sunP = tNorm / 0.58;
+      const sx = WIN.x + 24 + sunP * (WIN.w - 48);
+      const sy = WIN.y + 84 - Math.sin(sunP * Math.PI) * 56;
+      const gRad = ctx.createRadialGradient(sx, sy, 2, sx, sy, 30);
+      gRad.addColorStop(0, Color.css(ph.sunCol, 0.95));
+      gRad.addColorStop(0.35, Color.css(ph.sunGlow, 0.45));
+      gRad.addColorStop(1, Color.css(ph.sunGlow, 0));
+      ctx.fillStyle = gRad;
+      ctx.fillRect(sx - 32, sy - 32, 64, 64);
+
+      ctx.fillStyle = Color.css(ph.sunCol);
+      ctx.beginPath();
+      ctx.arc(Math.round(sx), Math.round(sy), 8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const moonP = (tNorm - 0.58) / 0.42;
+      const mx = WIN.x + 28 + moonP * (WIN.w - 56);
+      const my = WIN.y + 72 - Math.sin(moonP * Math.PI) * 44;
+      const mRad = ctx.createRadialGradient(mx, my, 2, mx, my, 24);
+      mRad.addColorStop(0, 'rgba(220, 232, 255, 0.55)');
+      mRad.addColorStop(1, 'rgba(120, 150, 220, 0)');
+      ctx.fillStyle = mRad;
+      ctx.fillRect(mx - 26, my - 26, 52, 52);
+
+      ctx.fillStyle = '#e8f0ff';
+      ctx.beginPath();
+      ctx.arc(Math.round(mx), Math.round(my), 7, 0, Math.PI * 2);
+      ctx.fill();
+      // Subtle crescent shadow
+      ctx.fillStyle = Color.css(ph.skyTop, 0.85);
+      ctx.beginPath();
+      ctx.arc(Math.round(mx + 3), Math.round(my - 2), 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Parallax sculpted clouds
+    for (let i = 0; i < entities.clouds.length; i++) {
+      const cl = entities.clouds[i];
+      const cx = WIN.x - 45 + ((cl.x - WIN.x + elapsed * cl.speed) % (WIN.w + 90));
+      Art.drawCloud(ctx, cx, cl.y, cl.rx, cl.ry, ph.cloudDark, ph.cloudLit, 0.86, cl.seed);
+    }
+
+    // Skyline 3 depth layers
+    for (let i = 0; i < SKYLINE.length; i++) {
+      const b = SKYLINE[i];
+      Art.drawSkyscraper(ctx, b, ph, ph.winLitAmt, b.seed);
+    }
+
+    // Blinking red aircraft beacons on tall spires at dusk/night
+    if (ph.winLitAmt > 0.45 && Math.sin(elapsed * 3.8) > 0.15) {
+      ctx.fillStyle = '#ff4444';
+      ctx.fillRect(197, 52, 2, 2);
+      ctx.fillRect(218, 53, 2, 2);
+    }
+
+    // Gliding bird flock during daytime/dusk
+    if (tNorm < 0.72) {
+      const flockX = WIN.x - 24 + ((elapsed * 14) % (WIN.w + 80));
+      const flockY = WIN.y + 28 + Math.sin(elapsed * 0.7) * 6;
+      ctx.fillStyle = Color.css(ph.bldgNear, 0.8);
+      for (let i = 0; i < entities.birds.length; i++) {
+        const bd = entities.birds[i];
+        const flap = Math.sin(elapsed * 7.5 + bd.phase) > 0 ? -1 : 1;
+        const bx = Math.round(flockX + bd.ox);
+        const by = Math.round(flockY + bd.oy);
+        ctx.fillRect(bx, by, 1, 1);
+        ctx.fillRect(bx - 1, by + flap, 1, 1);
+        ctx.fillRect(bx + 1, by + flap, 1, 1);
+      }
+    }
+
+    // Subtle glass reflection streaks
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.beginPath();
+    ctx.moveTo(148, WIN.y); ctx.lineTo(164, WIN.y);
+    ctx.lineTo(140, WIN.y + WIN.h); ctx.lineTo(132, WIN.y + WIN.h);
+    ctx.closePath(); ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(240, WIN.y); ctx.lineTo(256, WIN.y);
+    ctx.lineTo(212, WIN.y + WIN.h); ctx.lineTo(196, WIN.y + WIN.h);
+    ctx.closePath(); ctx.fill();
+
+    ctx.restore();
+
+    // ---------------------------------------------------------
+    // 2. STATIC ROOM INTERIOR OVERLAY
+    // ---------------------------------------------------------
+    ctx.drawImage(roomCache.canvas, 0, 0);
+
+    // Subtle curtain breeze animation on inner curtain edges
+    const breeze = Math.sin(elapsed * 1.4) * 1.5;
+    ctx.fillStyle = 'rgba(115, 84, 84, 0.55)';
+    ctx.fillRect(Math.round(135 + breeze), 26, 2, 166);
+    ctx.fillRect(Math.round(342 - breeze), 26, 2, 166);
+
+    // ---------------------------------------------------------
+    // 3. ROOM AMBIENT TINT, SUNLIGHT SHAFT & DUST MOTES
+    // ---------------------------------------------------------
+    if (ph.roomTint[3] > 0.01) {
+      ctx.save();
+      ctx.fillStyle = `rgba(${ph.roomTint[0]|0},${ph.roomTint[1]|0},${ph.roomTint[2]|0},${ph.roomTint[3].toFixed(3)})`;
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.rect(WIN.x, WIN.y, WIN.w, WIN.h);
+      ctx.fill('evenodd');
+      ctx.restore();
+    }
+
+    // Diagonal sunlight/moonlight shaft into the bedroom
+    if (ph.beamCol[3] > 0.01) {
+      const shift = tNorm < 0.58 ? (tNorm / 0.58 - 0.5) * 44 : 0;
+      ctx.fillStyle = `rgba(${ph.beamCol[0]|0},${ph.beamCol[1]|0},${ph.beamCol[2]|0},${ph.beamCol[3].toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(WIN.x + 8, WIN.y + WIN.h);
+      ctx.lineTo(WIN.x + WIN.w - 8, WIN.y + WIN.h);
+      ctx.lineTo(WIN.x + WIN.w + 34 + shift, H);
+      ctx.lineTo(WIN.x - 36 + shift, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Floating dust motes
+    for (let i = 0; i < entities.motes.length; i++) {
+      const m = entities.motes[i];
+      const mx = 105 + ((m.x - 105 + elapsed * m.vx) % 275);
+      const my = 95 + ((m.y - 95 + elapsed * m.vy + 145 * 10) % 145);
+      const alpha = 0.22 + 0.28 * Math.sin(elapsed * 2.1 + m.phase);
+      ctx.fillStyle = `rgba(255, 240, 200, ${alpha.toFixed(2)})`;
+      ctx.fillRect(Math.round(mx), Math.round(my), m.size, m.size);
+    }
+
+    // ---------------------------------------------------------
+    // 4. ANIMATED MONITOR CODE, COFFEE STEAM & LAMP GLOW
+    // ---------------------------------------------------------
+    // Monitor scrolling code lines
+    ctx.fillStyle = '#5ee8c5';
+    const scrollOff = Math.floor(elapsed * 2.5) % 6;
+    for (let row = 0; row < 5; row++) {
+      const ly = 147 + row * 6 + (row === 4 ? 0 : 0);
+      const lw = 14 + (((row + scrollOff) * 19) % 34);
+      ctx.fillStyle = row === 2 ? '#ffd269' : '#6be8c8';
+      ctx.fillRect(341, ly, lw, 2);
+    }
+
+    // Coffee mug rising steam wisps
+    for (let s = 0; s < 3; s++) {
+      const sp = (elapsed * 0.7 + s * 0.33) % 1;
+      const sx = 419 + Math.sin(sp * 6 + s) * 2;
+      const sy = 183 - sp * 14;
+      ctx.fillStyle = `rgba(255, 245, 235, ${((1 - sp) * 0.42).toFixed(2)})`;
+      ctx.fillRect(Math.round(sx), Math.round(sy), 1, 2);
+    }
+
+    // Warm desk lamp & bedside sconce pools during evening/night
+    if (ph.lampAmt > 0.05) {
+      // Desk lamp cone
+      const lg = ctx.createRadialGradient(324, 165, 2, 326, 188, 62);
+      lg.addColorStop(0, `rgba(255, 215, 130, ${(0.52 * ph.lampAmt).toFixed(3)})`);
+      lg.addColorStop(0.5, `rgba(255, 175, 85, ${(0.22 * ph.lampAmt).toFixed(3)})`);
+      lg.addColorStop(1, 'rgba(255, 160, 70, 0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(264, 126, 126, 124);
+
+      // Lamp bulb hotspot
+      ctx.fillStyle = `rgba(255, 242, 185, ${ph.lampAmt.toFixed(2)})`;
+      ctx.fillRect(317, 162, 6, 4);
+
+      // Bedside sconce glow
+      const sg = ctx.createRadialGradient(110, 138, 1, 110, 145, 28);
+      sg.addColorStop(0, `rgba(255, 210, 130, ${(0.45 * ph.lampAmt).toFixed(3)})`);
+      sg.addColorStop(1, 'rgba(255, 170, 80, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(82, 116, 56, 58);
+    }
+
+    // ---------------------------------------------------------
+    // 5. HALFTONE + BAYER APPEARANCE ENGINE & PRESENT
+    // ---------------------------------------------------------
+    halftone.processEngine(eng);
+    eng.present(eng.outSurface.canvas);
+  }
+
+  L.createCityScene = function (canvas, options) {
+    const opts = options || {};
+    const isThumb = opts.targetCols && opts.targetCols <= 120;
+    const entities = createEntities();
+    const roomCache = buildRoomCache();
+    const halftone = Appearance.createHalftoneProcessor({
+      ditherStrength: 9,
+      halftoneStrength: 0.20,
+      contrast: 1.06,
+      sat: 1.08,
+      edgeThreshold: 0.13
+    });
+
+    return new SceneEngine(canvas, {
+      width: W,
+      height: H,
+      fps: isThumb ? 12 : 30,
+      timeOffset: opts.timeOffset || 0,
+      onRender(eng, dt, elapsed) {
+        drawCityWindow(eng, dt, elapsed, entities, roomCache, halftone);
+      }
+    });
+  };
 })(window);
