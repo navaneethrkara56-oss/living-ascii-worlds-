@@ -369,51 +369,97 @@
       }
     }
 
-    // Plunge pool foam & rising mist clouds
+    // Plunge pool foam, rising mist & splash droplets
     for (let i = 0; i < 8; i++) {
       const mx = 194 + i * 13 + Math.sin(elapsed * 1.8 + i) * 3;
       const my = 192 + Math.cos(elapsed * 2.2 + i * 1.4) * 2;
-      Art.drawCloud(ctx, mx, my, 12, 6, sea.waterLit, sea.foam, 0.70, 300 + i);
+      Art.drawCloud(ctx, mx, my, 12, 6, sea.waterLit, sea.foam, 0.72, 300 + i);
+    }
+    // Soft rising mist drifting into lower cliff & trees
+    for (let m = 0; m < 4; m++) {
+      const mp = (elapsed * 0.22 + m * 0.25) % 1;
+      const mx = 205 + m * 22 + Math.sin(elapsed * 0.9 + m) * 6;
+      const my = 190 - mp * 28;
+      Art.drawCloud(ctx, mx, my, 16 + mp * 8, 6 + mp * 3, sea.waterLit, sea.foam, (1 - mp) * 0.22, 350 + m);
+    }
+    // Crisp splash droplets leaping at plunge impact
+    ctx.fillStyle = Color.css(sea.foam, 0.85);
+    for (let d = 0; d < 10; d++) {
+      const dp = (elapsed * 1.4 + d * 0.37) % 1;
+      const dx = 198 + ((d * 29) % 88) + (dp - 0.5) * 6;
+      const dy = 192 - Math.sin(dp * Math.PI) * (5 + (d % 4) * 2);
+      ctx.fillRect(Math.round(dx), Math.round(dy), 1, 1);
     }
   }
 
-  function drawLake(ctx, sea, elapsed) {
+  function drawLake(ctx, sea, elapsed, reflSurface) {
     const lakeY = 194;
     const lg = ctx.createLinearGradient(0, lakeY, 0, H);
     lg.addColorStop(0, Color.css(sea.waterMid));
     lg.addColorStop(0.5, Color.css(sea.waterDeep));
-    lg.addColorStop(1, Color.css(Color.scale(sea.waterDeep, 0.72)));
+    lg.addColorStop(1, Color.css(Color.scale(sea.waterDeep, 0.70)));
     ctx.fillStyle = lg;
     ctx.fillRect(0, lakeY, W, H - lakeY);
 
-    // Distorted shimmering waterfall reflections
-    ctx.fillStyle = Color.css(sea.waterLit, 0.26);
-    for (let ry = lakeY + 5; ry < H - 4; ry += 4) {
-      const wave = Math.sin(elapsed * 3.1 + ry * 0.42) * 5;
-      const rw = 28 + Math.cos(ry * 0.3 + elapsed * 2) * 4;
-      ctx.fillRect(Math.round(199 + wave), ry, Math.round(rw), 2);
-      ctx.fillRect(Math.round(252 - wave), ry, Math.round(rw - 2), 2);
+    // True procedural environmental reflection (sky, cliffs, foliage, waterfall)
+    if (reflSurface) {
+      const rCtx = reflSurface.ctx;
+      rCtx.clearRect(0, 0, W, 76);
+      rCtx.save();
+      rCtx.translate(0, 76);
+      rCtx.scale(1, -1);
+      rCtx.drawImage(ctx.canvas, 0, 118, W, 76, 0, 0, W, 76);
+      rCtx.restore();
+
+      const stripH = 2;
+      const strips = 38;
+      for (let i = 0; i < strips; i++) {
+        const sy = i * stripH;
+        const depthT = i / strips;
+        const wave = Math.sin(elapsed * 2.7 + i * 0.48) * (1.2 + depthT * 3.8);
+        const alpha = 0.40 * Math.pow(1 - depthT, 1.15);
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(reflSurface.canvas, 0, sy, W, stripH, wave, lakeY + sy, W, stripH);
+      }
+      ctx.globalAlpha = 1;
+
+      // Subtle depth tint over lower reflection so water still reads as deep lake
+      const tint = ctx.createLinearGradient(0, lakeY, 0, H);
+      tint.addColorStop(0, Color.css(sea.waterMid, 0.14));
+      tint.addColorStop(1, Color.css(sea.waterDeep, 0.46));
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, lakeY, W, H - lakeY);
     }
 
-    // Expanding splash rings near plunge zone
+    // Expanding concentric splash rings near plunge zone
     for (let rIdx = 0; rIdx < 3; rIdx++) {
       const rp = (elapsed * 0.45 + rIdx * 0.33) % 1;
-      const rx = 20 + rp * 54;
-      const ry = 4 + rp * 11;
-      ctx.strokeStyle = Color.css(sea.foam, (1 - rp) * 0.38);
+      const rx = 20 + rp * 58;
+      const ry = 4 + rp * 12;
+      ctx.strokeStyle = Color.css(sea.foam, (1 - rp) * 0.36);
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.ellipse(242, 198, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Subtle organic water ripples
-    ctx.fillStyle = Color.css(sea.foam, 0.32);
-    for (let i = 0; i < 20; i++) {
+    // Subtle organic water ripples & rock-edge foam arcs
+    ctx.fillStyle = Color.css(sea.foam, 0.28);
+    for (let i = 0; i < 18; i++) {
       const rx = 24 + ((i * 53 + Math.round(elapsed * 7)) % (W - 60));
-      const ry = lakeY + 8 + ((i * 19) % (H - lakeY - 12));
-      const rw = 8 + (i % 4) * 5;
+      const ry = lakeY + 10 + ((i * 19) % (H - lakeY - 14));
+      const rw = 7 + (i % 4) * 5;
       ctx.fillRect(rx, ry, rw, 1);
+    }
+    ctx.strokeStyle = Color.css(sea.foam, 0.26);
+    ctx.lineWidth = 1;
+    const foamRocks = [[44, 256, 44, 7], [122, 261, 27, 5], [356, 256, 31, 5], [436, 254, 48, 7]];
+    for (let i = 0; i < foamRocks.length; i++) {
+      const [fx, fy, frx, fry] = foamRocks[i];
+      const pulse = Math.sin(elapsed * 2.0 + i) * 1.5;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, frx + pulse, fry, 0, 0.15, Math.PI - 0.15);
+      ctx.stroke();
     }
   }
 
@@ -462,7 +508,7 @@
     boulder(436, 228, 52, 34, 504);
   }
 
-  function drawWaterfallScene(eng, dt, elapsed, entities, halftone) {
+  function drawWaterfallScene(eng, dt, elapsed, entities, halftone, reflSurface) {
     const ctx = eng.buffer.ctx;
     const tNorm = ((elapsed % CYCLE_SEC) + CYCLE_SEC) % CYCLE_SEC / CYCLE_SEC;
     const sea = sampleSeason(tNorm);
@@ -497,9 +543,9 @@
     drawMountainRidge(ctx, 118, 28, 0.019, sea.mtnNear, sea.snowAmt, 24);
 
     drawCliffs(ctx, sea);
-    drawLake(ctx, sea, elapsed);
-    drawWaterfallStreams(ctx, sea, elapsed);
     drawHeroTree(ctx, sea, elapsed);
+    drawWaterfallStreams(ctx, sea, elapsed);
+    drawLake(ctx, sea, elapsed, reflSurface);
     drawBoulders(ctx, sea);
 
     for (let i = 0; i < entities.particles.length; i++) {
@@ -517,6 +563,7 @@
     const opts = options || {};
     const isThumb = opts.targetCols && opts.targetCols <= 120;
     const entities = createEntities();
+    const reflSurface = Art.createSurface(W, 76);
     const halftone = Appearance.createHalftoneProcessor({
       ditherStrength: 4.0,
       halftoneStrength: 0.0,
@@ -531,7 +578,7 @@
       fps: isThumb ? 12 : 30,
       timeOffset: opts.timeOffset || 0,
       onRender(eng, dt, elapsed) {
-        drawWaterfallScene(eng, dt, elapsed, entities, halftone);
+        drawWaterfallScene(eng, dt, elapsed, entities, halftone, reflSurface);
       }
     });
   };

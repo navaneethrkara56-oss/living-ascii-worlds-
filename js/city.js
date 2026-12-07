@@ -477,23 +477,29 @@
     ctx.fillStyle = '#2a2f40';
     ctx.fill();
 
-    // Keyboard & mouse with desk contact shadows
+    // Keyboard & mouse with desk contact shadows & key row texture
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(344, 193, 38, 2);
     ctx.fillRect(388, 193, 8, 2);
     Art.drawRoundedRect(ctx, 344, 190, 38, 3.5, 1);
     ctx.fillStyle = '#2c303d';
     ctx.fill();
+    ctx.fillStyle = '#484e61';
+    for (let kx = 346; kx < 380; kx += 3) {
+      ctx.fillRect(kx, 191, 2, 1);
+    }
     Art.drawRoundedRect(ctx, 388, 190, 8, 3.5, 1.5);
     ctx.fillStyle = '#3c4152';
     ctx.fill();
 
-    // Rounded Coffee Mug with highlight
+    // Rounded Coffee Mug with rim & coffee highlight
     Art.drawRoundedRect(ctx, 416, 185, 8, 9, 2);
-    ctx.fillStyle = '#dbC8b6';
+    ctx.fillStyle = '#dbc8b6';
     ctx.fill();
     ctx.fillStyle = '#fff5eb';
     ctx.fillRect(417, 186, 2, 7);
+    ctx.fillStyle = '#5c3b28';
+    ctx.fillRect(417, 185, 6, 1);
     ctx.fillStyle = '#a8917d';
     ctx.fillRect(424, 187, 3, 5);
 
@@ -649,8 +655,8 @@
       }
     }
 
-    // Subtle glass reflection streaks
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+    // Subtle glass reflection streaks & restrained interior reflections at dusk/night
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
     ctx.beginPath();
     ctx.moveTo(148, WIN.y); ctx.lineTo(164, WIN.y);
     ctx.lineTo(140, WIN.y + WIN.h); ctx.lineTo(132, WIN.y + WIN.h);
@@ -659,6 +665,19 @@
     ctx.moveTo(240, WIN.y); ctx.lineTo(256, WIN.y);
     ctx.lineTo(212, WIN.y + WIN.h); ctx.lineTo(196, WIN.y + WIN.h);
     ctx.closePath(); ctx.fill();
+
+    if (ph.lampAmt > 0.15) {
+      const reflA = ph.lampAmt * 0.08;
+      // Ghosted monitor glow reflection on right pane
+      ctx.fillStyle = `rgba(107, 232, 200, ${(reflA * 0.85).toFixed(3)})`;
+      ctx.fillRect(306, 134, 32, 22);
+      // Ghosted warm desk lamp reflection on center-right pane
+      const rg = ctx.createRadialGradient(284, 152, 2, 284, 152, 24);
+      rg.addColorStop(0, `rgba(255, 210, 120, ${(reflA * 1.4).toFixed(3)})`);
+      rg.addColorStop(1, 'rgba(255, 180, 90, 0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(260, 128, 48, 48);
+    }
 
     ctx.restore();
 
@@ -671,10 +690,13 @@
     ctx.fillRect(Math.round(135 + breeze), 26, 2, 166);
     ctx.fillRect(Math.round(342 - breeze), 26, 2, 166);
 
-    // 3. DIRECTIONAL AMBIENT & CAST SUNLIGHT SHAFT
+    // 3. DIRECTIONAL AMBIENT FALLOFF & CAST SUNLIGHT SHAFT
     if (ph.ambientCol[3] > 0.01) {
       ctx.save();
-      ctx.fillStyle = `rgba(${ph.ambientCol[0]|0},${ph.ambientCol[1]|0},${ph.ambientCol[2]|0},${ph.ambientCol[3].toFixed(3)})`;
+      const ambGrad = ctx.createRadialGradient(240 + ph.beamShift * 0.5, 118, 45, 240, 135, 310);
+      ambGrad.addColorStop(0, `rgba(${ph.ambientCol[0]|0},${ph.ambientCol[1]|0},${ph.ambientCol[2]|0},${(ph.ambientCol[3] * 0.55).toFixed(3)})`);
+      ambGrad.addColorStop(1, `rgba(${ph.ambientCol[0]|0},${ph.ambientCol[1]|0},${ph.ambientCol[2]|0},${(ph.ambientCol[3] * 1.18).toFixed(3)})`);
+      ctx.fillStyle = ambGrad;
       ctx.beginPath();
       ctx.rect(0, 0, W, H);
       ctx.rect(WIN.x, WIN.y, WIN.w, WIN.h);
@@ -684,7 +706,10 @@
 
     if (ph.beamCol[3] > 0.01) {
       const shift = ph.beamShift;
-      ctx.fillStyle = `rgba(${ph.beamCol[0]|0},${ph.beamCol[1]|0},${ph.beamCol[2]|0},${ph.beamCol[3].toFixed(3)})`;
+      const beamGrad = ctx.createLinearGradient(0, WIN.y + WIN.h, 0, H);
+      beamGrad.addColorStop(0, `rgba(${ph.beamCol[0]|0},${ph.beamCol[1]|0},${ph.beamCol[2]|0},${ph.beamCol[3].toFixed(3)})`);
+      beamGrad.addColorStop(1, `rgba(${ph.beamCol[0]|0},${ph.beamCol[1]|0},${ph.beamCol[2]|0},${(ph.beamCol[3] * 0.35).toFixed(3)})`);
+      ctx.fillStyle = beamGrad;
       ctx.beginPath();
       ctx.moveTo(WIN.x + 8, WIN.y + WIN.h);
       ctx.lineTo(WIN.x + WIN.w - 8, WIN.y + WIN.h);
@@ -722,21 +747,39 @@
     }
 
     if (ph.lampAmt > 0.05) {
-      const lg = ctx.createRadialGradient(324, 165, 2, 326, 188, 62);
-      lg.addColorStop(0, `rgba(255, 215, 130, ${(0.52 * ph.lampAmt).toFixed(3)})`);
-      lg.addColorStop(0.5, `rgba(255, 175, 85, ${(0.22 * ph.lampAmt).toFixed(3)})`);
+      // Directional conical desk lamp beam illuminating desk, keyboard & chair
+      const coneG = ctx.createLinearGradient(322, 164, 345, 224);
+      coneG.addColorStop(0, `rgba(255, 224, 145, ${(0.38 * ph.lampAmt).toFixed(3)})`);
+      coneG.addColorStop(1, 'rgba(255, 175, 85, 0)');
+      ctx.fillStyle = coneG;
+      ctx.beginPath();
+      ctx.moveTo(316, 164);
+      ctx.lineTo(327, 164);
+      ctx.lineTo(378, 214);
+      ctx.lineTo(286, 214);
+      ctx.closePath();
+      ctx.fill();
+
+      // Warm reflected bounce light across nearby monitor bezel, desk top & mug
+      const lg = ctx.createRadialGradient(326, 172, 2, 336, 186, 72);
+      lg.addColorStop(0, `rgba(255, 215, 130, ${(0.44 * ph.lampAmt).toFixed(3)})`);
+      lg.addColorStop(0.5, `rgba(255, 175, 85, ${(0.20 * ph.lampAmt).toFixed(3)})`);
       lg.addColorStop(1, 'rgba(255, 160, 70, 0)');
       ctx.fillStyle = lg;
-      ctx.fillRect(264, 126, 126, 124);
+      ctx.fillRect(264, 114, 144, 140);
+
+      // Warm desk-edge rim highlight near lamp
+      ctx.fillStyle = `rgba(255, 222, 150, ${(0.28 * ph.lampAmt).toFixed(3)})`;
+      ctx.fillRect(284, 194, 108, 1);
 
       ctx.fillStyle = `rgba(255, 242, 185, ${ph.lampAmt.toFixed(2)})`;
       ctx.fillRect(317, 162, 6, 4);
 
-      const sg = ctx.createRadialGradient(110, 138, 1, 110, 145, 28);
+      const sg = ctx.createRadialGradient(110, 138, 1, 110, 145, 32);
       sg.addColorStop(0, `rgba(255, 210, 130, ${(0.45 * ph.lampAmt).toFixed(3)})`);
       sg.addColorStop(1, 'rgba(255, 170, 80, 0)');
       ctx.fillStyle = sg;
-      ctx.fillRect(82, 116, 56, 58);
+      ctx.fillRect(78, 114, 64, 62);
     }
 
     // 5. CRISP PIXEL-ILLUSTRATION GRADE + SUBTLE MICRO-DITHER

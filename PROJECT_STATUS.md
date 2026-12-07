@@ -1,23 +1,20 @@
 # PROJECT STATUS — Living ASCII Worlds
 
 ## Current Milestone
-- **Visual Quality Refinement Pass (City Window & Waterfall)** — Complete (committed locally on `main`; not pushed to GitHub).
+- **Reflection, Lighting & Final Detail Polish** — Complete (committed locally and pushed to `origin/main`).
 
 ## Completed Tasks
-- **Organic Geometry & Material Utilities (`js/renderer.js`)**:
-  - Added `Art.drawRoundedRect`, `Art.drawSmoothPoly`, `Art.drawOrganicBlob`, `Art.drawSoftShadow`, `Art.drawCurvedBranch`, upgraded `Art.drawWoodPanel` (wavy grain & wood knots), and upgraded `Art.drawFoliageCluster` (layered organic leaf lobes).
-- **Clean Pixel-Illustration Appearance Pass (`js/appearance/halftone.js`)**:
-  - Replaced uniform coarse dot screening with crisp midtone contrast/saturation grading (`contrast: 1.07`, `sat: 1.08–1.10`) and subtle edge-preserving Bayer micro-dithering (`ditherStrength: 4.0`, `halftoneStrength: 0.0`, `edgeThreshold: 0.06`) so fine wood grain, woven fabric, rock crevices, and water highlights stay sharp.
-- **City Window Refinement (`js/city.js`)**:
-  - Individual floor planks with tone variation, grain, knots, and bevels; fringed woven rug with soft floor shadow; curved pillows, duvet folds, and woven knit throw; rounded monitor bezel, desk accessories, curved pothos vine, and soft furniture contact shadows.
-  - Continuous 120s Morning / Noon / Evening / Night lighting with directional shifting sunbeams and warm night lamp/sconce illumination (`6.0–8.3ms`/frame).
-- **Waterfall Refinement (`js/waterfall.js`)**:
-  - Smooth quadratic-Bézier mountain ridges, organic curved cliff faces with rock crevices and feathered wet shading, curved multi-stream waterfall with plunge-pool mist and expanding splash rings, curved gnarled hero tree branches, and faceted boulders with clustered moss/snow tufts and wildflowers (`7.8–10.6ms`/frame).
-- **Browser Verification**:
-  - Inspected City Window (`0s`, `30s`, `45s`, `60s`, `90s`), Waterfall (`0s`, `67.5s`, `101s`, `135s`, `202.5s`), and gallery [index.html](index.html) (`1280×800` desktop & `520×860` mobile) in headless Chrome.
+- **Waterfall Environmental Reflections & Detail (`js/waterfall.js`)**:
+  - Replaced repeated horizontal bands with a procedural offscreen reflection pass (`reflSurface` `480×76`) flipping the rendered sky, cliffs, waterfall streams, hero tree, and right-bank canopy vertically into the lake, sliced into 2px wave-displaced horizontal strips that fade with water depth.
+  - Added leaping plunge-pool splash droplets, drifting mist clouds, expanding concentric impact ripples, and pulsing foam arcs around foreground boulders.
+- **City Window Lighting & Glass Reflections (`js/city.js`)**:
+  - Added diagonal window glass sheen streaks plus restrained interior reflections (monitor glow & warm desk lamp glow) on the glass at dusk/night.
+  - Replaced flat room ambient overlay with radial window-centered directional falloff, added a directional conical desk-lamp beam, warm reflected bounce light across nearby desk/monitor surfaces, warm desk-edge rim highlight, and fine detail polish on keyboard keys and mug.
+- **Documentation & Git**:
+  - Updated `PROJECT_STATUS.md` and `TECHNICAL_NOTES.md`, committed locally on `main`, and pushed to `https://github.com/navaneethrkara56-oss/living-ascii-worlds-.git`.
 
 ## Remaining Tasks
-- [ ] Push `main` to GitHub (`living-ascii-worlds`) once approved by user.
+- None.
 
 ## Known Bugs
 - None.
